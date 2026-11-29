@@ -44,7 +44,8 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 .empty{color:var(--mut);text-align:center;padding:26px 8px}
 .lab{font-size:16px;font-weight:700;margin-top:4px}
 .zn{width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;font:700 13px/22px sans-serif;text-align:center;border:2px solid #fff}
-#map.drawing{height:68vh;touch-action:none!important}
+#map.zmode{height:68vh}
+#map.drawing{touch-action:none!important}
 .hide{display:none!important}.err{color:var(--bad);font-size:14px;margin-top:8px}
 </style>
 </head>
@@ -70,6 +71,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
   </div>
   <div class="msg hide" id="msg"></div>
   <div class="row hide" id="zrow">
+   <button class="btn s" data-a="zpen" id="zpen">Mover mapa</button>
    <button class="btn s" data-a="zundo">Desfazer</button>
    <button class="btn s" data-a="zclear">Limpar</button>
    <button class="btn s" data-a="zcancel">Cancelar</button>
@@ -85,7 +87,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
-var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,MSG='',busy=false,map,layer,zl,DRAW=false,ZONES=[],CUR=null,nova=false,novaT;
+var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,MSG='',busy=false,map,layer,zl,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
 function load(){try{var j=localStorage.getItem(K);if(j)S=Object.assign(S,JSON.parse(j));}catch(e){}}
 function save(){try{localStorage.setItem(K,JSON.stringify(S));}catch(e){}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -215,16 +217,20 @@ function drawZones(){
   L.marker([cx/z.length,cy/z.length],{icon:L.divIcon({className:'',html:'<div class="zn">'+(i+1)+'</div>',iconSize:[26,26],iconAnchor:[13,13]}),interactive:false}).addTo(zl);
  });
 }
+function aplicaPen(){
+ var el=map.getContainer();
+ ['dragging','touchZoom','doubleClickZoom'].forEach(function(k){if(DRAW&&PEN)map[k].disable();else map[k].enable();});
+ el.classList.toggle('zmode',DRAW);el.classList.toggle('drawing',DRAW&&PEN);
+ $('zpen').textContent=PEN?'Mover mapa':'Desenhar';map.invalidateSize();
+}
 function setDraw(on){
- DRAW=on;if(!on)ZONES=[];
- var el=map.getContainer(),m=['dragging','touchZoom','doubleClickZoom'];
- m.forEach(function(k){if(on)map[k].disable();else map[k].enable();});
- el.classList.toggle('drawing',on);map.invalidateSize();drawZones();showMsg();
+ DRAW=on;if(!on)ZONES=[];PEN=true;
+ aplicaPen();drawZones();showMsg();
 }
 function initDraw(){
  var el=map.getContainer(),pts=null;
  function pt(e){var q=map.mouseEventToLatLng(e);return [q.lat,q.lng];}
- el.addEventListener('pointerdown',function(e){if(!DRAW||!e.isPrimary)return;pts=[pt(e)];CUR=L.polyline(pts,{color:'#2563eb',weight:3}).addTo(zl);try{el.setPointerCapture(e.pointerId);}catch(x){}e.preventDefault();});
+ el.addEventListener('pointerdown',function(e){if(!DRAW||!PEN||!e.isPrimary)return;pts=[pt(e)];CUR=L.polyline(pts,{color:'#2563eb',weight:3}).addTo(zl);try{el.setPointerCapture(e.pointerId);}catch(x){}e.preventDefault();});
  el.addEventListener('pointermove',function(e){if(!DRAW||!pts)return;pts.push(pt(e));CUR.setLatLngs(pts);e.preventDefault();});
  function fim(){if(!DRAW||!pts)return;if(pts.length>6)ZONES.push(pts);pts=null;CUR=null;drawZones();showMsg();}
  el.addEventListener('pointerup',fim);el.addEventListener('pointercancel',fim);
@@ -255,7 +261,7 @@ function multiUrl(list){
 }
 
 /* ---------- Interface ---------- */
-function showMsg(){var m=$('msg'),t=MSG||(DRAW?'Desenhe com o dedo uma volta em redor da zona '+(ZONES.length+1)+(ZONES.length?'':' (onde quer começar)')+'. Depois desenhe as zonas seguintes, pela ordem em que quer passar. No fim toque em Ordenar por zonas.':(FIX>=0?'Toque no mapa para colocar a paragem '+(FIX+1)+', ou arraste o ponto.':''));m.textContent=t;m.classList.toggle('hide',!t);$('zrow').classList.toggle('hide',!DRAW);}
+function showMsg(){var m=$('msg'),t=MSG||(DRAW&&!PEN?'Mova o mapa e aproxime com dois dedos. Quando estiver bom, toque em Desenhar.':DRAW?'Desenhe com o dedo uma volta em redor da zona '+(ZONES.length+1)+(ZONES.length?'':' (onde quer começar)')+'. Depois desenhe as zonas seguintes, pela ordem em que quer passar. No fim toque em Ordenar por zonas.':(FIX>=0?'Toque no mapa para colocar a paragem '+(FIX+1)+', ou arraste o ponto.':''));m.textContent=t;m.classList.toggle('hide',!t);$('zrow').classList.toggle('hide',!DRAW);}
 function renderBar(){
  var todo=S.stops.filter(function(s){return s.st==='todo';}),bar=$('bar');
  if(!todo.length){bar.classList.add('hide');return;}
@@ -312,6 +318,7 @@ document.addEventListener('click',async function(e){
  else if(a==='up'||a==='down'){var d=a==='up'?-1:1,j=i+d;while(j>=0&&j<S.stops.length&&S.stops[j].st!=='todo')j+=d;
   if(j>=0&&j<S.stops.length){var x=S.stops[i];S.stops[i]=S.stops[j];S.stops[j]=x;}}
  else if(a==='zdraw'){setDraw(!DRAW);window.scrollTo({top:0,behavior:'smooth'});return;}
+ else if(a==='zpen'){PEN=!PEN;aplicaPen();showMsg();return;}
  else if(a==='zundo'){ZONES.pop();drawZones();showMsg();return;}
  else if(a==='zclear'){ZONES=[];drawZones();showMsg();return;}
  else if(a==='zcancel'){setDraw(false);return;}
