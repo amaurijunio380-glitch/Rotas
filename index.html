@@ -49,6 +49,8 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 #cpin{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#e8590c;color:#fff;font:700 12px/24px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 6px #0008;pointer-events:none;z-index:2}
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
+.leaflet-tooltip.tl{background:var(--card);color:var(--tx);border:1px solid var(--ln);font-size:11px;padding:1px 5px;box-shadow:none}
+.leaflet-tooltip-right.tl::before{display:none}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:1100;background:var(--card);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px #0006}
 .sheet .in{max-width:700px;margin:0 auto}
 .opt{display:block;width:100%;text-align:left;padding:14px 4px;border:0;border-bottom:1px solid var(--ln);background:none;color:var(--tx);font:inherit;cursor:pointer}
@@ -226,7 +228,11 @@ async function ordenar(){
 /* ---------- Mapa ---------- */
 function initMap(){
  map=L.map('map').setView([39.2,-9.1],10);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ var cl=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
+ var es=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
+ var osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+ cl.addTo(map);L.control.layers({'Claro':cl,'Escuro':es,'OpenStreetMap':osm}).addTo(map);
+ map.on('zoomend',function(){drawMap(false);});
  layer=L.layerGroup().addTo(map);zl=L.layerGroup().addTo(map);initDraw();map.on('move',updAdj);
  map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;FIX=-1;save();render(false);}});
 }
@@ -263,6 +269,7 @@ function drawMap(fit){
   if(s.lat==null)return;pts.push([s.lat,s.lng]);if(s.st==='todo')tp.push([s.lat,s.lng]);if(i===ADJ)return;
   var cls='pin '+s.st+(s.ap?' ap':'')+(i===FIX?' fix':'');
   var m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',html:'<div class="'+cls+'">'+(i+1)+'</div>',iconSize:[28,28],iconAnchor:[14,14]}),draggable:i===FIX}).addTo(layer);
+  if(map.getZoom()>=17&&s.end)m.bindTooltip(esc(s.end.length>30?s.end.slice(0,29)+'…':s.end),{permanent:true,direction:'right',offset:[12,0],className:'tl'});
   m.on('click',function(){SH=i;sheet();});
   m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;FIX=-1;save();render(false);});
  });
