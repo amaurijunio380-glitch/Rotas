@@ -49,6 +49,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 #cpin{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#e8590c;color:#fff;font:700 12px/24px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 6px #0008;pointer-events:none;z-index:2}
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
+#rc{position:absolute;left:8px;bottom:26px;z-index:3;max-width:80%;background:#fffe;color:#111;border:1px solid #0003;border-radius:8px;padding:3px 8px;font:600 12px -apple-system,Arial,sans-serif;pointer-events:none}
 .rua{transform:translate(-50%,-50%);white-space:nowrap;width:max-content;font:600 11px -apple-system,Arial,sans-serif;color:#111;background:#fffd;border:1px solid #0003;border-radius:6px;padding:1px 5px}
 .leaflet-tooltip.tl{background:var(--card);color:var(--tx);border:1px solid var(--ln);font-size:11px;padding:1px 5px;box-shadow:none}
 .leaflet-tooltip-right.tl::before{display:none}
@@ -77,7 +78,6 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
    <button class="btn s" data-a="loc">Localizar moradas</button>
    <button class="btn s" data-a="zdraw">Desenhar zonas</button>
    <button class="btn s" data-a="gps">Minha localização</button>
-   <button class="btn s" data-a="ruas">Ruas: sim</button>
    <button class="btn s" data-a="add">Adicionar</button>
    <button class="btn s" data-a="nova" id="bnova">Nova rota</button>
   </div>
@@ -94,7 +94,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
    <div class="meta" id="adjd"></div>
    <div class="meta">Mova o mapa até o pin ficar em cima da caixa.</div>
    <div class="row"><button class="btn s" data-a="adjcanc">Cancelar</button><button class="btn s p" data-a="adjsave">Guardar</button></div></div>
-  <div id="mapw"><div id="map"></div><div id="cpin" class="hide"></div></div>
+  <div id="mapw"><div id="map"></div><div id="cpin" class="hide"></div><div id="rc" class="hide"></div></div>
   <input type="text" id="busca" placeholder="Procurar paragem (morada, caixa, loja)" style="margin:2px 0 6px">
   <div class="tabs" id="tabs"></div>
   <div id="lista"></div>
@@ -106,7 +106,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
-var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,ADJ=-1,ADJ0=null,SH=-1,Q='',MSG='',busy=false,map,layer,zl,nl,nlT=null,nlN=0,nlK='',RUAS=true,me=null,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
+var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,ADJ=-1,ADJ0=null,SH=-1,Q='',MSG='',busy=false,map,layer,zl,nl,nlT=null,nlN=0,nlK='',RUAS=true,rcT=null,rcN=0,rcK='',me=null,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
 function load(){try{var j=localStorage.getItem(K);if(j)S=Object.assign(S,JSON.parse(j));}catch(e){}}
 function save(){try{localStorage.setItem(K,JSON.stringify(S));}catch(e){}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -234,9 +234,9 @@ function initMap(){
  var cl=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
  var es=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
  var osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
- cl.addTo(map);L.control.layers({'Claro':cl,'Escuro':es,'OpenStreetMap':osm}).addTo(map);
+ ({'Claro':cl,'Escuro':es,'OpenStreetMap':osm}[S.base]||cl).addTo(map);L.control.layers({'Claro':cl,'Escuro':es,'OpenStreetMap':osm}).addTo(map);map.on('baselayerchange',function(e){S.base=e.name;save();});
  map.on('zoomend',function(){drawMap(false);});
- layer=L.layerGroup().addTo(map);nl=L.layerGroup().addTo(map);zl=L.layerGroup().addTo(map);initDraw();map.on('move',updAdj);map.on('moveend',ruas);
+ layer=L.layerGroup().addTo(map);nl=L.layerGroup().addTo(map);zl=L.layerGroup().addTo(map);initDraw();map.on('move',updAdj);map.on('moveend',function(){ruas();ruaCentro();});
  map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;FIX=-1;save();render(false);}});
 }
 function drawZones(){
@@ -324,23 +324,40 @@ async function buscaAdj(){
 function ruas(){
  if(!map||!nl)return;
  clearTimeout(nlT);
- if(!RUAS||map.getZoom()<16){nl.clearLayers();nlK='';return;}
- var b=map.getBounds(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()],k=bb.map(function(x){return x.toFixed(4);}).join(',');
+ if(map.getZoom()<16){nl.clearLayers();nlK='';return;}
+ var b=map.getBounds(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(','),k=bb.split(',').map(function(x){return (+x).toFixed(4);}).join(',');
  if(k===nlK)return;
  nlT=setTimeout(async function(){
-  var n=++nlN,q='[out:json][timeout:20];way["highway"]["name"]('+bb.join(',')+');out geom 80;';
-  try{
-   var r=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));
-   var j=await r.json();if(n!==nlN)return;
-   nlK=k;nl.clearLayers();var seen={},cnt=0;
-   (j.elements||[]).forEach(function(w){
-    var nm=w.tags&&w.tags.name;if(!nm||seen[nm]||cnt>=30||!w.geometry)return;
-    var g=w.geometry.filter(function(p){return b.contains([p.lat,p.lon]);});if(!g.length)return;
-    var m=g[Math.floor(g.length/2)];seen[nm]=1;cnt++;
-    L.marker([m.lat,m.lon],{interactive:false,zIndexOffset:-1000,icon:L.divIcon({className:'',html:'<div class="rua">'+esc(nm)+'</div>',iconSize:[0,0]})}).addTo(nl);
-   });
-  }catch(e){}
+  var n=++nlN,q='[out:json][timeout:20];(way["highway"]["name"]('+bb+');way["place"="square"]["name"]('+bb+');node["place"="square"]["name"]('+bb+'););out geom 150;';
+  var urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'],j=null;
+  for(var u=0;u<urls.length&&!j;u++){try{var r=await fetch(urls[u]+'?data='+encodeURIComponent(q));if(r.ok)j=await r.json();}catch(e){}}
+  if(!j||n!==nlN)return;
+  nlK=k;nl.clearLayers();var seen={},cnt=0;
+  (j.elements||[]).forEach(function(w){
+   var nm=w.tags&&w.tags.name;if(!nm||seen[nm]||cnt>=40)return;
+   var m=null;
+   if(w.type==='node'&&w.lat!=null)m={lat:w.lat,lon:w.lon};
+   else if(w.geometry){var g=w.geometry.filter(function(p){return p&&b.contains([p.lat,p.lon]);});if(g.length)m=g[Math.floor(g.length/2)];}
+   if(!m)return;seen[nm]=1;cnt++;
+   L.marker([m.lat,m.lon],{interactive:false,zIndexOffset:-1000,icon:L.divIcon({className:'',html:'<div class="rua">'+esc(nm)+'</div>',iconSize:[0,0]})}).addTo(nl);
+  });
  },700);
+}
+function ruaCentro(){
+ clearTimeout(rcT);
+ if(!map)return;
+ if(map.getZoom()<15){$('rc').classList.add('hide');rcK='';return;}
+ var c=map.getCenter(),k=c.lat.toFixed(4)+','+c.lng.toFixed(4);
+ if(k===rcK)return;
+ rcT=setTimeout(async function(){
+  var n=++rcN;
+  try{
+   var r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&lat='+c.lat+'&lon='+c.lng);
+   var j=await r.json();if(n!==rcN)return;rcK=k;
+   var a=j.address||{},nm=a.road||a.pedestrian||a.path||a.square||a.residential||'',el=$('rc');
+   if(nm){el.textContent='Rua aqui: '+nm;el.classList.remove('hide');}else el.classList.add('hide');
+  }catch(e){}
+ },1000);
 }
 function gps(){
  function aviso(t){MSG=t;showMsg();setTimeout(function(){MSG='';showMsg();},9000);}
@@ -404,7 +421,7 @@ function render(fit){
   if(s.st==='todo')first=false;
  });
  $('lista').innerHTML=html||'<div class="empty">Nada aqui por agora.</div>';
- renderBar();drawMap(fit);sheet();ruas();
+ renderBar();drawMap(fit);sheet();ruas();ruaCentro();
 }
 
 document.addEventListener('click',async function(e){
