@@ -49,6 +49,8 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 #cpin{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#e8590c;color:#fff;font:700 12px/24px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 6px #0008;pointer-events:none;z-index:2}
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
+.pin.st{background:#111;border-radius:7px}
+.num{transform:translate(-50%,-50%);white-space:nowrap;width:max-content;font:700 11px -apple-system,Arial,sans-serif;color:#fff;background:#2563eb;border:1px solid #fff;border-radius:8px;padding:0 5px}
 #rc{position:absolute;left:8px;bottom:26px;z-index:3;max-width:80%;background:#fffe;color:#111;border:1px solid #0003;border-radius:8px;padding:3px 8px;font:600 12px -apple-system,Arial,sans-serif;pointer-events:none}
 .rua{transform:translate(-50%,-50%);white-space:nowrap;width:max-content;font:600 11px -apple-system,Arial,sans-serif;color:#111;background:#fffd;border:1px solid #0003;border-radius:6px;padding:1px 5px}
 .leaflet-tooltip.tl{background:var(--card);color:var(--tx);border:1px solid var(--ln);font-size:11px;padding:1px 5px;box-shadow:none}
@@ -72,7 +74,9 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
  </section>
  <section id="rota" class="hide">
   <label class="l" for="partida2" style="margin-top:0">Ponto de partida</label>
-  <input type="text" id="partida2" placeholder="Cadaval, Portugal">
+  <input type="text" id="partida2" placeholder="Rua, número, código postal, localidade">
+  <div class="row"><button class="btn s" data-a="setpart">Definir partida</button><button class="btn s" data-a="partgps">Usar minha localização</button></div>
+  <div class="meta" id="pinfo"></div>
   <div class="row">
    <button class="btn p s" data-a="ord">Ordenar a rota</button>
    <button class="btn s" data-a="loc">Localizar moradas</button>
@@ -159,11 +163,11 @@ $('ficheiro').addEventListener('change',function(e){
  };
  r.readAsArrayBuffer(f);e.target.value='';
 });
-['partida','partida2'].forEach(function(id){$(id).addEventListener('input',function(e){S.partida=e.target.value;S.pc=null;S.pk='';save();$('partida').value=S.partida;$('partida2').value=S.partida;renderBar();});});
+['partida','partida2'].forEach(function(id){$(id).addEventListener('input',function(e){S.partida=e.target.value;S.pc=null;S.pk='';save();$('partida').value=S.partida;$('partida2').value=S.partida;renderBar();pinfo();});});
 
 /* ---------- Localizar (Nominatim) e ordenar ---------- */
 async function geo(q){
- try{var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pt&q='+encodeURIComponent(q));var j=await r.json();if(j[0])return{lat:+j[0].lat,lng:+j[0].lon};}catch(e){}
+ try{var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pt&q='+encodeURIComponent(q));var j=await r.json();if(j[0])return{lat:+j[0].lat,lng:+j[0].lon,nome:j[0].display_name};}catch(e){}
  return null;
 }
 async function localizar(){
@@ -181,7 +185,7 @@ async function localizar(){
 async function startPt(){
  var k=S.partida.trim();if(!k)return null;
  if(S.pk===k&&S.pc)return S.pc;
- var c=await geo(k);if(c){S.pc=c;S.pk=k;save();}return c;
+ var c=await geoPartida(k);if(c){S.pc=c;S.pk=k;save();}return c;
 }
 function caminho(pool,st){
  pool=pool.slice();var p=[{lat:st.lat,lng:st.lng}];
@@ -267,7 +271,7 @@ function initDraw(){
 }
 function drawMap(fit){
  if(!map)return;layer.clearLayers();var pts=[],tp=[];
- if(S.pc)tp.push([S.pc.lat,S.pc.lng]);
+ if(S.pc){tp.push([S.pc.lat,S.pc.lng]);L.marker([S.pc.lat,S.pc.lng],{zIndexOffset:900,interactive:false,icon:L.divIcon({className:'',html:'<div class="pin st">P</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);}
  S.stops.forEach(function(s,i){
   if(s.lat==null)return;pts.push([s.lat,s.lng]);if(s.st==='todo')tp.push([s.lat,s.lng]);if(i===ADJ)return;
   var cls='pin '+s.st+(s.ap?' ap':'')+(i===FIX?' fix':'');
@@ -328,13 +332,23 @@ function ruas(){
  var b=map.getBounds(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(','),k=bb.split(',').map(function(x){return (+x).toFixed(4);}).join(',');
  if(k===nlK)return;
  nlT=setTimeout(async function(){
-  var n=++nlN,q='[out:json][timeout:20];(way["highway"]["name"]('+bb+');way["place"="square"]["name"]('+bb+');node["place"="square"]["name"]('+bb+'););out geom 150;';
+  var n=++nlN,q='[out:json][timeout:20];(way["highway"]["name"]('+bb+');way["place"="square"]["name"]('+bb+');node["place"="square"]["name"]('+bb+'););out geom 150;'+(map.getZoom()>=18?'(node["addr:housenumber"]('+bb+');way["addr:housenumber"]('+bb+'););out geom 250;':'');
   var urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'],j=null;
   for(var u=0;u<urls.length&&!j;u++){try{var r=await fetch(urls[u]+'?data='+encodeURIComponent(q));if(r.ok)j=await r.json();}catch(e){}}
   if(!j||n!==nlN)return;
-  nlK=k;nl.clearLayers();var seen={},cnt=0;
+  nlK=k;nl.clearLayers();var seen={},cnt=0,nc=0;
   (j.elements||[]).forEach(function(w){
-   var nm=w.tags&&w.tags.name;if(!nm||seen[nm]||cnt>=40)return;
+   var t=w.tags||{},hn=t['addr:housenumber'];
+   if(hn&&!t.highway&&t.place!=='square'){
+    if(nc>=90)return;
+    var pt=null;
+    if(w.type==='node'&&w.lat!=null)pt={lat:w.lat,lon:w.lon};
+    else if(w.geometry){var gg=w.geometry.filter(function(p){return p&&b.contains([p.lat,p.lon]);});if(gg.length){var sa=0,so=0;gg.forEach(function(p){sa+=p.lat;so+=p.lon;});pt={lat:sa/gg.length,lon:so/gg.length};}}
+    if(!pt)return;nc++;
+    L.marker([pt.lat,pt.lon],{interactive:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="num">'+esc(hn)+'</div>',iconSize:[0,0]})}).addTo(nl);
+    return;
+   }
+   var nm=t.name;if(!nm||seen[nm]||cnt>=40)return;
    var m=null;
    if(w.type==='node'&&w.lat!=null)m={lat:w.lat,lon:w.lon};
    else if(w.geometry){var g=w.geometry.filter(function(p){return p&&b.contains([p.lat,p.lon]);});if(g.length)m=g[Math.floor(g.length/2)];}
@@ -374,6 +388,43 @@ function gps(){
  },function(){aviso('Não consegui a localização. No iPhone, permita a localização para o Safari nas definições.');},{enableHighAccuracy:true,timeout:15000});
 }
 
+/* ---------- Ponto de partida ---------- */
+async function geoPartida(t){
+ var cp=fmtCP(t),sem=t.replace(/\d{4}\s*-?\s*\d{3}/,'').replace(/\s{2,}/g,' ').replace(/^[,\s]+|[,\s]+$/g,'');
+ var tent=[t];if(cp&&sem)tent.push(sem);if(cp)tent.push(cp);
+ for(var i=0;i<tent.length;i++){
+  var c=await geo(tent[i]);
+  if(c){c.aprox=(i===tent.length-1&&i>0&&!!cp&&tent[i]===cp);return c;}
+  if(i<tent.length-1)await sleep(1100);
+ }
+ return null;
+}
+function pinfo(){
+ var el=$('pinfo');if(!el)return;var t=S.partida.trim();
+ el.textContent=!t?'Sem ponto de partida: a rota começa na primeira parada.':(S.pc&&S.pk===t?'Partida encontrada: '+(S.pc.nome||t).slice(0,90):'Toque em Definir partida para confirmar o endereço.');
+}
+async function defPartida(){
+ var t=S.partida.trim();
+ function av(m){MSG=m;showMsg();setTimeout(function(){MSG='';showMsg();},7000);}
+ if(!t){S.pc=null;S.pk='';save();render(false);av('Sem ponto de partida: a rota começa na primeira parada.');return;}
+ MSG='A procurar o ponto de partida…';showMsg();
+ var c=await geoPartida(t);
+ if(!c){av('Não encontrei esse endereço. Tente com rua, localidade e código postal.');return;}
+ S.pc=c;S.pk=t;save();map.setView([c.lat,c.lng],17);render(false);
+ av('Partida: '+(c.nome||t).slice(0,90)+(c.aprox?' (aproximada, só pelo código postal)':'')+'. Toque em Ordenar a rota para recalcular.');
+}
+function partGps(){
+ function av(m){MSG=m;showMsg();setTimeout(function(){MSG='';showMsg();},7000);}
+ if(!navigator.geolocation){av('Este aparelho não permite localização.');return;}
+ av('A procurar a sua localização…');
+ navigator.geolocation.getCurrentPosition(function(p){
+  S.pc={lat:p.coords.latitude,lng:p.coords.longitude,nome:'a sua localização atual'};
+  S.partida='A minha localização';S.pk=S.partida;save();
+  map.setView([S.pc.lat,S.pc.lng],16);render(false);
+  av('Partida: a sua localização atual. Toque em Ordenar a rota para recalcular.');
+ },function(){av('Não consegui a localização. Permita a localização para o Safari.');},{enableHighAccuracy:true,timeout:15000});
+}
+
 /* ---------- Links de navegação ---------- */
 function dest(s){return s.lat!=null?s.lat+','+s.lng:(s.end?s.end+', ':'')+s.cp+', Portugal';}
 function mapsUrl(s){return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(dest(s));}
@@ -381,7 +432,7 @@ function wazeUrl(s){return s.lat!=null?'https://waze.com/ul?ll='+s.lat+','+s.lng
 function multiUrl(list){
  var l=list.slice(0,9),d=l[l.length-1],wp=l.slice(0,-1).map(dest).join('|');
  var u='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(dest(d));
- if(S.partida.trim())u+='&origin='+encodeURIComponent(S.partida.trim());
+ if(S.pc&&S.pk===S.partida.trim())u+='&origin='+S.pc.lat+','+S.pc.lng;else if(S.partida.trim())u+='&origin='+encodeURIComponent(S.partida.trim());
  if(wp)u+='&waypoints='+encodeURIComponent(wp);return u;
 }
 
@@ -399,7 +450,7 @@ function renderBar(){
 function render(fit){
  var has=S.stops.length>0;
  $('setup').classList.toggle('hide',has);$('rota').classList.toggle('hide',!has);
- $('partida').value=S.partida;$('partida2').value=S.partida;showMsg();
+ $('partida').value=S.partida;$('partida2').value=S.partida;showMsg();pinfo();
  if(!has){$('resumo').textContent='Importe o Excel do dia';$('bar').classList.add('hide');return;}
  if(!map)initMap();map.invalidateSize();
  var c={todo:0,done:0,fail:0,out:0,caixas:0};S.stops.forEach(function(s){c[s.st]++;c.caixas+=s.itens.length;});
@@ -458,6 +509,8 @@ document.addEventListener('click',async function(e){
  else if(a==='zapply'){if(!ZONES.length){MSG='Desenhe pelo menos uma zona no mapa.';showMsg();setTimeout(function(){MSG='';showMsg();},2500);return;}await ordenarZonas();return;}
  else if(a==='gps'){gps();window.scrollTo({top:0,behavior:'smooth'});return;}
  else if(a==='ruas'){RUAS=!RUAS;b.textContent=RUAS?'Ruas: sim':'Ruas: não';if(RUAS){nlK='';ruas();}else{nl.clearLayers();nlK='';}return;}
+ else if(a==='setpart'){await defPartida();return;}
+ else if(a==='partgps'){partGps();return;}
  else if(a==='ord'){await ordenar();return;}
  else if(a==='loc'){await localizar();return;}
  else if(a==='nova'){
