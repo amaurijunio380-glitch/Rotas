@@ -238,7 +238,9 @@ function initMap(){
  var cl=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
  var es=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'});
  var osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
- ({'Claro':cl,'Escuro':es,'OpenStreetMap':osm}[S.base]||cl).addTo(map);L.control.layers({'Claro':cl,'Escuro':es,'OpenStreetMap':osm}).addTo(map);map.on('baselayerchange',function(e){S.base=e.name;save();});
+ var esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
+ var B={'Ruas (Esri)':esri,'Claro':cl,'Escuro':es,'OpenStreetMap':osm};
+ (B[S.base2]||esri).addTo(map);L.control.layers(B).addTo(map);map.on('baselayerchange',function(e){S.base2=e.name;save();});
  map.on('zoomend',function(){drawMap(false);});
  layer=L.layerGroup().addTo(map);nl=L.layerGroup().addTo(map);zl=L.layerGroup().addTo(map);initDraw();map.on('move',updAdj);map.on('moveend',function(){ruas();ruaCentro();});
  map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;FIX=-1;save();render(false);}});
@@ -333,10 +335,14 @@ function ruas(){
  if(k===nlK)return;
  nlT=setTimeout(async function(){
   var n=++nlN,q='[out:json][timeout:20];(way["highway"]["name"]('+bb+');way["place"="square"]["name"]('+bb+');node["place"="square"]["name"]('+bb+'););out geom 150;'+(map.getZoom()>=18?'(node["addr:housenumber"]('+bb+');way["addr:housenumber"]('+bb+'););out geom 250;':'');
-  var urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'],j=null;
-  for(var u=0;u<urls.length&&!j;u++){try{var r=await fetch(urls[u]+'?data='+encodeURIComponent(q));if(r.ok)j=await r.json();}catch(e){}}
+  var urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'],j=null,errs=[];
+  for(var u=0;u<urls.length&&!j;u++){
+   var host=urls[u].split('/')[2].replace('overpass','').replace('.api','').replace(/^[.-]+/,'').slice(0,12),ac=new AbortController(),tm=setTimeout(function(){ac.abort();},9000);
+   try{var r=await fetch(urls[u]+'?data='+encodeURIComponent(q),{signal:ac.signal});if(r.ok)j=await r.json();else errs.push(host+' HTTP '+r.status);}catch(e){errs.push(host+(e&&e.name==='AbortError'?' lento':' bloqueado'));}
+   clearTimeout(tm);
+  }
   if(n!==nlN)return;
-  if(!j){rsTxt='Sem ligação ao servidor dos nomes das ruas';rcShow();return;}
+  if(!j){rsTxt='Sem ligação aos nomes das ruas ('+errs.join('; ')+')';rcShow();return;}
   nlK=k;nl.clearLayers();var seen={},cnt=0,nc=0;
   (j.elements||[]).forEach(function(w){
    var t=w.tags||{},hn=t['addr:housenumber'];
@@ -367,13 +373,21 @@ function ruaCentro(){
  var c=map.getCenter(),k=c.lat.toFixed(4)+','+c.lng.toFixed(4);
  if(k===rcK)return;
  rcT=setTimeout(async function(){
-  var n=++rcN;
+  var n=++rcN,nm='';
   try{
    var r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&lat='+c.lat+'&lon='+c.lng);
-   var j=await r.json();if(n!==rcN)return;rcK=k;
-   var a=j.address||{},nm=a.road||a.pedestrian||a.path||a.square||a.residential||'';
-   rcTxt=nm?'Rua aqui: '+nm:'';rcShow();
-  }catch(e){rcTxt='';rcShow();}
+   var j=await r.json(),a=j.address||{};
+   nm=a.road||a.pedestrian||a.path||a.square||a.residential||'';
+  }catch(e){}
+  if(!nm){
+   try{
+    var r2=await fetch('https://photon.komoot.io/reverse?lat='+c.lat+'&lon='+c.lng);
+    var j2=await r2.json(),f=j2.features&&j2.features[0],pp=(f&&f.properties)||{};
+    nm=pp.street||(pp.osm_key==='highway'?pp.name:'')||'';
+   }catch(e){}
+  }
+  if(n!==rcN)return;
+  rcK=k;rcTxt=nm?'Rua aqui: '+nm:'';rcShow();
  },1000);
 }
 function gps(){
