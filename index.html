@@ -327,42 +327,49 @@ async function buscaAdj(){
 }
 
 /* ---------- Nomes das ruas (OpenStreetMap) e localização ---------- */
+async function pedir(q,errs){
+ var urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+ for(var u=0;u<urls.length;u++){
+  var host=urls[u].split('/')[2].replace('overpass','').replace('.api','').replace(/^[.-]+/,'').slice(0,12),ac=new AbortController(),tm=setTimeout(function(){ac.abort();},9000);
+  try{var r=await fetch(urls[u]+'?data='+encodeURIComponent(q),{signal:ac.signal});clearTimeout(tm);if(r.ok)return await r.json();errs.push(host+' HTTP '+r.status);}
+  catch(e){clearTimeout(tm);errs.push(host+(e&&e.name==='AbortError'?' lento':' bloqueado'));}
+ }
+ return null;
+}
 function ruas(){
  if(!map||!nl)return;
  clearTimeout(nlT);
  if(map.getZoom()<16){nl.clearLayers();nlK='';rsTxt='';rcShow();return;}
- var b=map.getBounds(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(','),k=bb.split(',').map(function(x){return (+x).toFixed(4);}).join(',');
+ var b=map.getBounds(),z=map.getZoom(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(','),k=bb.split(',').map(function(x){return (+x).toFixed(4);}).join(',')+'|'+(z>=18?1:0);
  if(k===nlK)return;
  nlT=setTimeout(async function(){
-  var n=++nlN,q='[out:json][timeout:20];(way["highway"]["name"]('+bb+');way["place"="square"]["name"]('+bb+');node["place"="square"]["name"]('+bb+'););out geom 150;'+(map.getZoom()>=18?'(node["addr:housenumber"]('+bb+');way["addr:housenumber"]('+bb+'););out geom 250;':'');
-  var urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'],j=null,errs=[];
-  for(var u=0;u<urls.length&&!j;u++){
-   var host=urls[u].split('/')[2].replace('overpass','').replace('.api','').replace(/^[.-]+/,'').slice(0,12),ac=new AbortController(),tm=setTimeout(function(){ac.abort();},9000);
-   try{var r=await fetch(urls[u]+'?data='+encodeURIComponent(q),{signal:ac.signal});if(r.ok)j=await r.json();else errs.push(host+' HTTP '+r.status);}catch(e){errs.push(host+(e&&e.name==='AbortError'?' lento':' bloqueado'));}
-   clearTimeout(tm);
-  }
+  var n=++nlN,errs=[];
+  var j=await pedir('[out:json][timeout:20];(way["highway"]["name"]('+bb+');way["place"="square"]["name"]('+bb+');node["place"="square"]["name"]('+bb+'););out geom 150;',errs);
   if(n!==nlN)return;
   if(!j){rsTxt='Sem ligação aos nomes das ruas ('+errs.join('; ')+')';rcShow();return;}
   nlK=k;nl.clearLayers();var seen={},cnt=0,nc=0;
   (j.elements||[]).forEach(function(w){
-   var t=w.tags||{},hn=t['addr:housenumber'];
-   if(hn&&!t.highway&&t.place!=='square'){
-    if(nc>=90)return;
-    var pt=null;
-    if(w.type==='node'&&w.lat!=null)pt={lat:w.lat,lon:w.lon};
-    else if(w.geometry){var gg=w.geometry.filter(function(p){return p&&b.contains([p.lat,p.lon]);});if(gg.length){var sa=0,so=0;gg.forEach(function(p){sa+=p.lat;so+=p.lon;});pt={lat:sa/gg.length,lon:so/gg.length};}}
-    if(!pt)return;nc++;
-    L.marker([pt.lat,pt.lon],{interactive:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="num">'+esc(hn)+'</div>',iconSize:[0,0]})}).addTo(nl);
-    return;
-   }
-   var nm=t.name;if(!nm||seen[nm]||cnt>=40)return;
+   var nm=w.tags&&w.tags.name;if(!nm||seen[nm]||cnt>=40)return;
    var m=null;
    if(w.type==='node'&&w.lat!=null)m={lat:w.lat,lon:w.lon};
    else if(w.geometry){var g=w.geometry.filter(function(p){return p&&b.contains([p.lat,p.lon]);});if(g.length)m=g[Math.floor(g.length/2)];}
    if(!m)return;seen[nm]=1;cnt++;
    L.marker([m.lat,m.lon],{interactive:false,zIndexOffset:-1000,icon:L.divIcon({className:'',html:'<div class="rua">'+esc(nm)+'</div>',iconSize:[0,0]})}).addTo(nl);
   });
-  rsTxt=cnt?cnt+' ruas com nome'+(nc?', '+nc+' números':''):'Nenhuma rua com nome aqui no OpenStreetMap'+(nc?' ('+nc+' números)':'');rcShow();
+  rsTxt=cnt?cnt+' ruas com nome':'Nenhuma rua com nome aqui no OpenStreetMap';rcShow();
+  if(z>=18){
+   var j2=await pedir('[out:json][timeout:20];(node["addr:housenumber"]('+bb+');way["addr:housenumber"]('+bb+'););out geom 250;',[]);
+   if(n!==nlN||!j2)return;
+   (j2.elements||[]).forEach(function(w){
+    var hn=w.tags&&w.tags['addr:housenumber'];if(!hn||nc>=90)return;
+    var pt=null;
+    if(w.type==='node'&&w.lat!=null)pt={lat:w.lat,lon:w.lon};
+    else if(w.geometry){var gg=w.geometry.filter(function(p){return p&&b.contains([p.lat,p.lon]);});if(gg.length){var sa=0,so=0;gg.forEach(function(p){sa+=p.lat;so+=p.lon;});pt={lat:sa/gg.length,lon:so/gg.length};}}
+    if(!pt)return;nc++;
+    L.marker([pt.lat,pt.lon],{interactive:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="num">'+esc(hn)+'</div>',iconSize:[0,0]})}).addTo(nl);
+   });
+   if(nc){rsTxt+=', '+nc+' números';rcShow();}
+  }
  },700);
 }
 function rcShow(){var el=$('rc'),t=[rcTxt,rsTxt].filter(Boolean).join(' · ');el.textContent=t;el.classList.toggle('hide',!t);}
