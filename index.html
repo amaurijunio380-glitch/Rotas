@@ -116,7 +116,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
-var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,ADJ=-1,ADJ0=null,SH=-1,Q='',MSG='',busy=false,map,layer,zl,nl,nlT=null,nlN=0,nlK='',RUAS=true,rcT=null,rcN=0,rcK='',rcTxt='',rsTxt='',PK=null,PKS=false,PINT='',wid=null,SEG=false,acc=null,me=null,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
+var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,ADJ=-1,ADJ0=null,SH=-1,Q='',MSG='',busy=false,map,layer,zl,nl,nlT=null,nlN=0,nlK='',RUAS=true,rcT=null,rcN=0,rcK='',rcTxt='',rsTxt='',RG=null,RK='',RKF='',RT=null,RN=0,rtTxt='',ROTAS=['https://routing.openstreetmap.de/routed-car/route/v1/driving/','https://router.project-osrm.org/route/v1/driving/'],PK=null,PKS=false,PINT='',wid=null,SEG=false,acc=null,me=null,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
 function load(){try{var j=localStorage.getItem(K);if(j)S=Object.assign(S,JSON.parse(j));}catch(e){}}
 function save(){try{localStorage.setItem(K,JSON.stringify(S));}catch(e){}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -289,6 +289,34 @@ function initDraw(){
  function fim(){if(!DRAW||!pts)return;if(pts.length>6)ZONES.push(pts);pts=null;CUR=null;drawZones();showMsg();}
  el.addEventListener('pointerup',fim);el.addEventListener('pointercancel',fim);
 }
+function pedirRota(tp,kk){
+ clearTimeout(RT);
+ if(kk===RKF)return;
+ RT=setTimeout(async function(){
+  var n=++RN,segs=[],i=0;
+  while(i<tp.length-1){var j=Math.min(i+40,tp.length-1);segs.push(tp.slice(i,j+1));i=j;}
+  var out=[],dist=0,dur=0,errs=[];
+  rtTxt='A traçar a rota pelas ruas…';rcShow();
+  for(var s=0;s<segs.length;s++){
+   var cs=segs[s].map(function(q){return q[1]+','+q[0];}).join(';'),rr=null;
+   for(var u=0;u<ROTAS.length&&!rr;u++){
+    var ac=new AbortController(),tm=setTimeout(function(){ac.abort();},12000);
+    try{
+     var r=await fetch(ROTAS[u]+cs+'?overview=full&geometries=geojson',{signal:ac.signal});clearTimeout(tm);
+     if(r.ok){var jj=await r.json();if(jj.routes&&jj.routes[0])rr=jj.routes[0];else errs.push('sem caminho');}else errs.push('HTTP '+r.status);
+    }catch(e){clearTimeout(tm);errs.push(e&&e.name==='AbortError'?'lento':'bloqueado');}
+   }
+   if(n!==RN)return;
+   if(!rr){RKF=kk;rtTxt='Sem ligação ao servidor de rotas ('+errs.slice(0,3).join('; ')+'): mostrando linhas retas';rcShow();return;}
+   out.push(rr.geometry.coordinates.map(function(c){return [c[1],c[0]];}));dist+=rr.distance;dur+=rr.duration;
+   if(s<segs.length-1)await sleep(1100);
+  }
+  if(n!==RN)return;
+  RG=out;RK=kk;RKF='';
+  rtTxt='Rota pelas ruas: '+Math.round(dist/1000)+' km, cerca de '+Math.floor(dur/3600)+'h'+('0'+Math.round(dur%3600/60)).slice(-2);
+  rcShow();drawMap(false);
+ },1200);
+}
 function drawMap(fit){
  if(!map)return;layer.clearLayers();var pts=[],tp=[];
  if(S.pc){tp.push([S.pc.lat,S.pc.lng]);L.marker([S.pc.lat,S.pc.lng],{zIndexOffset:900,interactive:false,icon:L.divIcon({className:'',html:'<div class="pin st">P</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);}
@@ -302,7 +330,11 @@ function drawMap(fit){
   m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;s.q='ok';FIX=-1;save();render(false);});
  });
  var F=FIM();if(F){tp.push([F.lat,F.lng]);L.marker([F.lat,F.lng],{zIndexOffset:900,interactive:false,icon:L.divIcon({className:'',html:'<div class="pin st">F</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);}
- if(tp.length>1)L.polyline(tp,{color:'#ff7a2f',weight:3,opacity:.7}).addTo(layer);
+ var kk=tp.map(function(q){return q[0].toFixed(5)+','+q[1].toFixed(5);}).join(';');
+ if(tp.length>1){
+  if(RG&&RK===kk)RG.forEach(function(g){L.polyline(g,{color:'#ff7a2f',weight:4,opacity:.85}).addTo(layer);});
+  else{L.polyline(tp,{color:'#ff7a2f',weight:2,opacity:.5,dashArray:'6 6'}).addTo(layer);pedirRota(tp,kk);}
+ }
  if(fit&&pts.length)map.fitBounds(pts,{padding:[30,30]});
 }
 
@@ -467,7 +499,7 @@ function ruas(){
   }
  },700);
 }
-function rcShow(){var el=$('rc'),t=[rcTxt,rsTxt].filter(Boolean).join(' · ');el.textContent=t;el.classList.toggle('hide',!t);}
+function rcShow(){var el=$('rc'),t=[rcTxt,rsTxt,rtTxt].filter(Boolean).join(' · ');el.textContent=t;el.classList.toggle('hide',!t);}
 function ruaCentro(){
  clearTimeout(rcT);
  if(!map)return;
