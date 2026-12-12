@@ -43,12 +43,15 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 .bar .a{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .empty{color:var(--mut);text-align:center;padding:26px 8px}
 .lab{font-size:16px;font-weight:700;margin-top:4px}
-.zn{width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;font:700 13px/22px sans-serif;text-align:center;border:2px solid #fff}
+.zn{width:26px;height:26px;border-radius:50%;background:#7c3aed;color:#fff;font:700 13px/22px sans-serif;text-align:center;border:2px solid #fff}
 #map.zmode{height:68vh}
 #mapw{position:relative;margin:8px 0}
 #cpin{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#e8590c;color:#fff;font:700 12px/24px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 6px #0008;pointer-events:none;z-index:2}
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
+.pin.qok{background:#2563eb}.pin.qrua{background:#eab308;color:#111}.pin.qcp{background:#dc2626}.pin.fail{background:#111827}
+.card.qok .n{background:#2563eb}.card.qrua .n{background:#eab308;color:#111}.card.qcp .n{background:#dc2626}.card.fail .n{background:#111827}
+.leg{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:-2px 0 8px}.leg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .pin.st{background:#111;border-radius:7px}
 .num{transform:translate(-50%,-50%);white-space:nowrap;width:max-content;font:700 11px -apple-system,Arial,sans-serif;color:#fff;background:#2563eb;border:1px solid #fff;border-radius:8px;padding:0 5px}
 #rc{position:absolute;left:8px;bottom:26px;z-index:3;max-width:80%;background:#fffe;color:#111;border:1px solid #0003;border-radius:8px;padding:3px 8px;font:600 12px -apple-system,Arial,sans-serif;pointer-events:none}
@@ -100,6 +103,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
    <div class="meta">Mova o mapa até o pin ficar em cima da caixa.</div>
    <div class="row"><button class="btn s" data-a="adjcanc">Cancelar</button><button class="btn s p" data-a="adjsave">Guardar</button></div></div>
   <div id="mapw"><div id="map"></div><div id="cpin" class="hide"></div><div id="rc" class="hide"></div></div>
+  <div class="leg"><span><i style="background:#2563eb"></i>morada certa</span><span><i style="background:#eab308"></i>só a rua, sem o número</span><span><i style="background:#dc2626"></i>só o código postal</span><span><i style="background:#1b8a4b"></i>entregue</span></div>
   <input type="text" id="busca" placeholder="Procurar paragem (morada, caixa, loja)" style="margin:2px 0 6px">
   <div class="tabs" id="tabs"></div>
   <div id="lista"></div>
@@ -145,7 +149,7 @@ function importar(rows){
   var loja=String(iL>=0&&r[iL]!=null?r[iL]:'').trim()||'Outra',enc=String(iE>=0&&r[iE]!=null?r[iE]:'').trim();
   var gm=iG>=0?String(r[iG]==null?'':r[iG]).match(/(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)/):null;
   var k=(end+'|'+cp).toLowerCase().replace(/\s+/g,' ');
-  if(!mapa[k]){mapa[k]={end:end,cp:cp,itens:[],st:'todo',lat:gm?+gm[1]:null,lng:gm?+gm[2]:null};ordem.push(k);}
+  if(!mapa[k]){mapa[k]={end:end,cp:cp,itens:[],st:'todo',lat:gm?+gm[1]:null,lng:gm?+gm[2]:null,q:gm?'ok':''};ordem.push(k);}
   mapa[k].itens.push({enc:enc,loja:loja,lab:iB>=0&&r[iB]!=null?String(r[iB]).trim():''});
  });
  if(!ordem.length)throw new Error('Não encontrei moradas. Confirme as colunas.');
@@ -168,16 +172,19 @@ $('ficheiro').addEventListener('change',function(e){
 
 /* ---------- Localizar (Nominatim) e ordenar ---------- */
 async function geo(q){
- try{var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pt&q='+encodeURIComponent(q));var j=await r.json();if(j[0])return{lat:+j[0].lat,lng:+j[0].lon,nome:j[0].display_name};}catch(e){}
+ try{var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&countrycodes=pt&q='+encodeURIComponent(q));var j=await r.json();if(j[0]){var ad=j[0].address||{};return{lat:+j[0].lat,lng:+j[0].lon,nome:j[0].display_name,hn:!!ad.house_number,rua:!!(ad.road||ad.pedestrian||ad.path||ad.square||ad.footway||ad.residential)};}}catch(e){}
  return null;
 }
+function temNumero(t){return /\b\d{1,4}[A-Za-z]?\b/.test((t||'').replace(/\d{4}\s*-?\s*\d{3}/g,''));}
+function qual(s){return s.q||(s.ap?'cp':'ok');}
 async function localizar(){
  if(busy)return;busy=true;
  var falta=S.stops.filter(function(s){return s.lat==null;});
  for(var k=0;k<falta.length;k++){
   var s=falta[k];MSG='A localizar '+(k+1)+' de '+falta.length+'… (1 por segundo)';showMsg();
-  var c=await geo(s.end+', '+s.cp+', Portugal');await sleep(1100);s.ap=false;
-  if(!c&&s.cp){c=await geo(s.cp+', Portugal');await sleep(1100);s.ap=true;}
+  var c=await geo(s.end+', '+s.cp+', Portugal');await sleep(1100);s.ap=false;s.q='';
+  if(c){s.q=c.hn?'ok':(c.rua?(temNumero(s.end)?'rua':'ok'):'cp');if(s.q==='cp')s.ap=true;}
+  else if(s.cp){c=await geo(s.cp+', Portugal');await sleep(1100);s.ap=true;s.q='cp';}
   if(c){s.lat=c.lat;s.lng=c.lng;}
   save();drawMap(k===falta.length-1);
  }
@@ -248,12 +255,12 @@ function initMap(){
  (B[S.base2]||esri).addTo(map);L.control.layers(B).addTo(map);map.on('baselayerchange',function(e){S.base2=e.name;save();});
  map.on('zoomend',function(){drawMap(false);});
  layer=L.layerGroup().addTo(map);nl=L.layerGroup().addTo(map);zl=L.layerGroup().addTo(map);initDraw();map.on('move',updAdj);map.on('moveend',function(){ruas();ruaCentro();});map.on('dragstart',function(){SEG=false;});
- map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;FIX=-1;save();render(false);}});
+ map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;s.q='ok';FIX=-1;save();render(false);}});
 }
 function drawZones(){
  zl.clearLayers();
  ZONES.forEach(function(z,i){
-  L.polygon(z,{color:'#2563eb',weight:2,fillOpacity:.1,dashArray:'6'}).addTo(zl);
+  L.polygon(z,{color:'#7c3aed',weight:2,fillOpacity:.1,dashArray:'6'}).addTo(zl);
   var cx=0,cy=0;z.forEach(function(q){cx+=q[0];cy+=q[1];});
   L.marker([cx/z.length,cy/z.length],{icon:L.divIcon({className:'',html:'<div class="zn">'+(i+1)+'</div>',iconSize:[26,26],iconAnchor:[13,13]}),interactive:false}).addTo(zl);
  });
@@ -271,7 +278,7 @@ function setDraw(on){
 function initDraw(){
  var el=map.getContainer(),pts=null;
  function pt(e){var q=map.mouseEventToLatLng(e);return [q.lat,q.lng];}
- el.addEventListener('pointerdown',function(e){if(!DRAW||!PEN||!e.isPrimary)return;pts=[pt(e)];CUR=L.polyline(pts,{color:'#2563eb',weight:3}).addTo(zl);try{el.setPointerCapture(e.pointerId);}catch(x){}e.preventDefault();});
+ el.addEventListener('pointerdown',function(e){if(!DRAW||!PEN||!e.isPrimary)return;pts=[pt(e)];CUR=L.polyline(pts,{color:'#7c3aed',weight:3}).addTo(zl);try{el.setPointerCapture(e.pointerId);}catch(x){}e.preventDefault();});
  el.addEventListener('pointermove',function(e){if(!DRAW||!pts)return;pts.push(pt(e));CUR.setLatLngs(pts);e.preventDefault();});
  function fim(){if(!DRAW||!pts)return;if(pts.length>6)ZONES.push(pts);pts=null;CUR=null;drawZones();showMsg();}
  el.addEventListener('pointerup',fim);el.addEventListener('pointercancel',fim);
@@ -281,11 +288,11 @@ function drawMap(fit){
  if(S.pc){tp.push([S.pc.lat,S.pc.lng]);L.marker([S.pc.lat,S.pc.lng],{zIndexOffset:900,interactive:false,icon:L.divIcon({className:'',html:'<div class="pin st">P</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);}
  S.stops.forEach(function(s,i){
   if(s.lat==null)return;pts.push([s.lat,s.lng]);if(s.st==='todo')tp.push([s.lat,s.lng]);if(i===ADJ)return;
-  var cls='pin '+s.st+(s.ap?' ap':'')+(i===FIX?' fix':'');
+  var cls='pin '+s.st+(s.st==='todo'?' q'+qual(s):'')+(i===FIX?' fix':'');
   var m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',html:'<div class="'+cls+'">'+(i+1)+'</div>',iconSize:[28,28],iconAnchor:[14,14]}),draggable:i===FIX}).addTo(layer);
   if(map.getZoom()>=17&&s.end)m.bindTooltip(esc(s.end.length>30?s.end.slice(0,29)+'…':s.end),{permanent:true,direction:'right',offset:[12,0],className:'tl'});
   m.on('click',function(){SH=i;sheet();});
-  m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;FIX=-1;save();render(false);});
+  m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;s.q='ok';FIX=-1;save();render(false);});
  });
  var F=FIM();if(F){tp.push([F.lat,F.lng]);L.marker([F.lat,F.lng],{zIndexOffset:900,interactive:false,icon:L.divIcon({className:'',html:'<div class="pin st">F</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);}
  if(tp.length>1)L.polyline(tp,{color:'#ff7a2f',weight:3,opacity:.7}).addTo(layer);
@@ -396,7 +403,7 @@ function fimAdj(){
  if(!DRAW)$('map').classList.remove('zmode');map.invalidateSize();drawMap(false);
 }
 function guardaAdj(){
- var s=S.stops[ADJ],c=map.getCenter();s.lat=c.lat;s.lng=c.lng;s.ap=false;
+ var s=S.stops[ADJ],c=map.getCenter();s.lat=c.lat;s.lng=c.lng;s.ap=false;s.q='ok';
  fimAdj();save();MSG='Posição guardada. Toque em Ordenar a rota para recalcular.';render(false);
  setTimeout(function(){MSG='';showMsg();},4000);
 }
@@ -573,11 +580,11 @@ function render(fit){
   var cnt={},nomes=[];s.itens.forEach(function(it){if(!cnt[it.loja]){cnt[it.loja]=0;nomes.push(it.loja);}cnt[it.loja]++;});
   var tags=nomes.map(function(nm){return '<span class="tag" style="background:'+cor(nm)+'">'+esc(nm)+(cnt[nm]>1?' ×'+cnt[nm]:'')+'</span>';}).join('');
   var labs=s.itens.map(function(it){return it.lab;}).filter(Boolean);
-  var loc=(s.lat==null?' · sem localização':(s.ap?' · localização aproximada':''))+(s.pin==='ini'?' · no início':(s.pin==='fim'?' · no fim':''));
+  var loc=(s.lat==null?' · sem localização':(qual(s)==='rua'?' · só a rua, sem o número':(qual(s)==='cp'?' · só o código postal':'')))+(s.pin==='ini'?' · no início':(s.pin==='fim'?' · no fim':''));
   var acts='<a class="btn s" target="_blank" rel="noopener" href="'+mapsUrl(s)+'">Maps</a><a class="btn s" target="_blank" rel="noopener" href="'+wazeUrl(s)+'">Waze</a>';
   if(s.st==='todo')acts+='<button class="btn s p" data-a="done" data-i="'+i+'">Entregue</button><button class="btn s" data-a="fail" data-i="'+i+'">Não entregue</button><button class="btn s" data-a="menu" data-i="'+i+'">Opções</button><button class="btn s" data-a="up" data-i="'+i+'">↑</button><button class="btn s" data-a="down" data-i="'+i+'">↓</button>';
   else acts+='<button class="btn s" data-a="redo" data-i="'+i+'">Repor</button>';
-  html+='<div class="card '+s.st+(s.st==='todo'&&first?' next':'')+'" id="c'+i+'"><div class="top"><button class="n" data-a="ver" data-i="'+i+'">'+(i+1)+'</button><div><div class="ad">'+esc(s.end||'Sem morada')+'</div><div class="meta">'+esc(s.cp)+' · '+s.itens.length+(s.itens.length>1?' caixas':' caixa')+loc+'</div><div class="meta">'+tags+'</div>'+(labs.length?'<div class="lab">Caixa'+(labs.length>1?'s':'')+' nº '+esc(labs.join(', '))+'</div>':'')+'</div></div><div class="acts">'+acts+'</div></div>';
+  html+='<div class="card '+s.st+(s.st==='todo'&&first?' next':'')+(s.st==='todo'?' q'+qual(s):'')+'" id="c'+i+'"><div class="top"><button class="n" data-a="ver" data-i="'+i+'">'+(i+1)+'</button><div><div class="ad">'+esc(s.end||'Sem morada')+'</div><div class="meta">'+esc(s.cp)+' · '+s.itens.length+(s.itens.length>1?' caixas':' caixa')+loc+'</div><div class="meta">'+tags+'</div>'+(labs.length?'<div class="lab">Caixa'+(labs.length>1?'s':'')+' nº '+esc(labs.join(', '))+'</div>':'')+'</div></div><div class="acts">'+acts+'</div></div>';
   if(s.st==='todo')first=false;
  });
  $('lista').innerHTML=html||'<div class="empty">Nada aqui por agora.</div>';
