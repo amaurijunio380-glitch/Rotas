@@ -49,6 +49,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 #cpin{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#e8590c;color:#fff;font:700 12px/24px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 6px #0008;pointer-events:none;z-index:2}
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
+.tl b{font-size:13px}
 .pin.qok{background:#2563eb}.pin.qrua{background:#eab308;color:#111}.pin.qcp{background:#dc2626}.pin.fail{background:#111827}
 .card.qok .n{background:#2563eb}.card.qrua .n{background:#eab308;color:#111}.card.qcp .n{background:#dc2626}.card.fail .n{background:#111827}
 .leg{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:-2px 0 8px}.leg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
@@ -175,6 +176,11 @@ async function geo(q){
  try{var r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&countrycodes=pt&q='+encodeURIComponent(q));var j=await r.json();if(j[0]){var ad=j[0].address||{};return{lat:+j[0].lat,lng:+j[0].lon,nome:j[0].display_name,hn:!!ad.house_number,rua:!!(ad.road||ad.pedestrian||ad.path||ad.square||ad.footway||ad.residential)};}}catch(e){}
  return null;
 }
+function numPorta(t){
+ t=(t||'').replace(/\d{4}\s*-?\s*\d{3}/g,'');
+ var m=t.match(/n[º°o]\.?\s*(\d{1,4}[A-Za-z]?)/i)||t.match(/^\s*(\d{1,4}[A-Za-z]?)\b/)||t.match(/\b(\d{1,4}[A-Za-z]?)\s*(?:,|$)/)||t.match(/\b(\d{1,4}[A-Za-z]?)\b(?!.*\d)/);
+ return m?m[1]:'';
+}
 function temNumero(t){return /\b\d{1,4}[A-Za-z]?\b/.test((t||'').replace(/\d{4}\s*-?\s*\d{3}/g,''));}
 function qual(s){return s.q||(s.ap?'cp':'ok');}
 async function localizar(){
@@ -290,7 +296,8 @@ function drawMap(fit){
   if(s.lat==null)return;pts.push([s.lat,s.lng]);if(s.st==='todo')tp.push([s.lat,s.lng]);if(i===ADJ)return;
   var cls='pin '+s.st+(s.st==='todo'?' q'+qual(s):'')+(i===FIX?' fix':'');
   var m=L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',html:'<div class="'+cls+'">'+(i+1)+'</div>',iconSize:[28,28],iconAnchor:[14,14]}),draggable:i===FIX}).addTo(layer);
-  if(map.getZoom()>=17&&s.end)m.bindTooltip(esc(s.end.length>30?s.end.slice(0,29)+'…':s.end),{permanent:true,direction:'right',offset:[12,0],className:'tl'});
+  var nu=numPorta(s.end),zz=map.getZoom(),tx=(nu?'<b>nº '+esc(nu)+'</b>':'')+(zz>=17&&s.end?(nu?' · ':'')+esc(s.end.length>26?s.end.slice(0,25)+'…':s.end):'');
+  if(zz>=16&&tx)m.bindTooltip(tx,{permanent:true,direction:'right',offset:[12,0],className:'tl'});
   m.on('click',function(){SH=i;sheet();});
   m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;s.q='ok';FIX=-1;save();render(false);});
  });
@@ -427,7 +434,7 @@ function ruas(){
  if(!map||!nl)return;
  clearTimeout(nlT);
  if(map.getZoom()<16){nl.clearLayers();nlK='';rsTxt='';rcShow();return;}
- var b=map.getBounds(),z=map.getZoom(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(','),k=bb.split(',').map(function(x){return (+x).toFixed(4);}).join(',')+'|'+(z>=18?1:0);
+ var b=map.getBounds(),z=map.getZoom(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(','),k=bb.split(',').map(function(x){return (+x).toFixed(4);}).join(',')+'|'+(z>=17?1:0);
  if(k===nlK)return;
  nlT=setTimeout(async function(){
   var n=++nlN,errs=[];
@@ -444,9 +451,10 @@ function ruas(){
    L.marker([m.lat,m.lon],{interactive:false,zIndexOffset:-1000,icon:L.divIcon({className:'',html:'<div class="rua">'+esc(nm)+'</div>',iconSize:[0,0]})}).addTo(nl);
   });
   rsTxt=cnt?cnt+' ruas com nome':'Nenhuma rua com nome aqui no OpenStreetMap';rcShow();
-  if(z>=18){
+  if(z>=17){
    var j2=await pedir('[out:json][timeout:20];(node["addr:housenumber"]('+bb+');way["addr:housenumber"]('+bb+'););out geom 250;',[]);
-   if(n!==nlN||!j2)return;
+   if(n!==nlN)return;
+   if(!j2){rsTxt+=', números indisponíveis';rcShow();return;}
    (j2.elements||[]).forEach(function(w){
     var hn=w.tags&&w.tags['addr:housenumber'];if(!hn||nc>=90)return;
     var pt=null;
@@ -455,7 +463,7 @@ function ruas(){
     if(!pt)return;nc++;
     L.marker([pt.lat,pt.lon],{interactive:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="num">'+esc(hn)+'</div>',iconSize:[0,0]})}).addTo(nl);
    });
-   if(nc){rsTxt+=', '+nc+' números';rcShow();}
+   rsTxt+=nc?', '+nc+' números':', sem números de porta no OpenStreetMap aqui';rcShow();
   }
  },700);
 }
