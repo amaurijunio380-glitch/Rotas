@@ -50,6 +50,8 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
 .tl b{font-size:13px}
+.pin.qsus{background:#db2777}.card.qsus .n{background:#db2777}
+#eta{position:absolute;right:60px;top:8px;z-index:3;background:#111d;color:#fff;border-radius:8px;padding:4px 9px;font:600 12px -apple-system,Arial,sans-serif;pointer-events:none;max-width:62%;text-align:right}
 .pin.qok{background:#2563eb}.pin.qrua{background:#eab308;color:#111}.pin.qcp{background:#dc2626}.pin.fail{background:#111827}
 .card.qok .n{background:#2563eb}.card.qrua .n{background:#eab308;color:#111}.card.qcp .n{background:#dc2626}.card.fail .n{background:#111827}
 .leg{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:-2px 0 8px}.leg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
@@ -68,7 +70,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 </style>
 </head>
 <body>
-<header><h1>Rotas de entrega</h1><div class="sub" id="resumo">Importe o Excel do dia</div></header>
+<header><h1>Rotas de entrega</h1><div class="sub" id="resumo">Importe o Excel do dia</div><button class="btn s" data-a="cfg" style="position:absolute;right:14px;top:12px">Definições</button></header>
 <main>
  <section id="setup">
   <label class="l" for="partida">Ponto de partida</label>
@@ -103,8 +105,8 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
    <div class="meta" id="adjd"></div>
    <div class="meta">Mova o mapa até o pin ficar em cima da caixa.</div>
    <div class="row"><button class="btn s" data-a="adjcanc">Cancelar</button><button class="btn s p" data-a="adjsave">Guardar</button></div></div>
-  <div id="mapw"><div id="map"></div><div id="cpin" class="hide"></div><div id="rc" class="hide"></div></div>
-  <div class="leg"><span><i style="background:#2563eb"></i>morada certa</span><span><i style="background:#eab308"></i>só a rua, sem o número</span><span><i style="background:#dc2626"></i>só o código postal</span><span><i style="background:#1b8a4b"></i>entregue</span></div>
+  <div id="mapw"><div id="map"></div><div id="cpin" class="hide"></div><div id="rc" class="hide"></div><div id="eta" class="hide"></div></div>
+  <div class="leg"><span><i style="background:#2563eb"></i>morada certa</span><span><i style="background:#eab308"></i>só a rua, sem o número</span><span><i style="background:#dc2626"></i>só o código postal</span><span><i style="background:#db2777"></i>confira: posição suspeita</span><span><i style="background:#1b8a4b"></i>entregue</span></div>
   <input type="text" id="busca" placeholder="Procurar paragem (morada, caixa, loja)" style="margin:2px 0 6px">
   <div class="tabs" id="tabs"></div>
   <div id="lista"></div>
@@ -116,7 +118,7 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
-var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,ADJ=-1,ADJ0=null,SH=-1,Q='',MSG='',busy=false,map,layer,zl,nl,nlT=null,nlN=0,nlK='',RUAS=true,rcT=null,rcN=0,rcK='',rcTxt='',rsTxt='',RG=null,RK='',RKF='',RT=null,RN=0,rtTxt='',ROTAS=['https://routing.openstreetmap.de/routed-car/route/v1/driving/','https://router.project-osrm.org/route/v1/driving/'],PK=null,PKS=false,PINT='',wid=null,SEG=false,acc=null,me=null,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
+var K='rotas-mapa-v1',S={partida:'Cadaval, Portugal',stops:[],tab:'todo',pc:null,pk:''},FIX=-1,ED=-1,ADJ=-1,ADJ0=null,SH=-1,Q='',MSG='',busy=false,map,layer,zl,nl,nlT=null,nlN=0,nlK='',RUAS=true,rcT=null,rcN=0,rcK='',rcTxt='',rsTxt='',NE=-1,NEO=false,CFG=false,rtSecs=null,RG=null,RK='',RKF='',RT=null,RN=0,rtTxt='',ROTAS=['https://routing.openstreetmap.de/routed-car/route/v1/driving/','https://router.project-osrm.org/route/v1/driving/'],PK=null,PKS=false,PINT='',wid=null,SEG=false,acc=null,me=null,DRAW=false,PEN=true,ZONES=[],CUR=null,nova=false,novaT;
 function load(){try{var j=localStorage.getItem(K);if(j)S=Object.assign(S,JSON.parse(j));}catch(e){}}
 function save(){try{localStorage.setItem(K,JSON.stringify(S));}catch(e){}}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -150,12 +152,12 @@ function importar(rows){
   var loja=String(iL>=0&&r[iL]!=null?r[iL]:'').trim()||'Outra',enc=String(iE>=0&&r[iE]!=null?r[iE]:'').trim();
   var gm=iG>=0?String(r[iG]==null?'':r[iG]).match(/(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)/):null;
   var k=(end+'|'+cp).toLowerCase().replace(/\s+/g,' ');
-  if(!mapa[k]){mapa[k]={end:end,cp:cp,itens:[],st:'todo',lat:gm?+gm[1]:null,lng:gm?+gm[2]:null,q:gm?'ok':''};ordem.push(k);}
+  if(!mapa[k]){mapa[k]={end:end,cp:cp,itens:[],st:'todo',lat:gm?+gm[1]:null,lng:gm?+gm[2]:null,q:gm?'ok':'',ex:gm?1:0};ordem.push(k);}
   mapa[k].itens.push({enc:enc,loja:loja,lab:iB>=0&&r[iB]!=null?String(r[iB]).trim():''});
  });
  if(!ordem.length)throw new Error('Não encontrei moradas. Confirme as colunas.');
  S.stops=ordem.map(function(k){return mapa[k];}).sort(function(a,b){return cpNum(a)-cpNum(b);});
- S.tab='todo';save();render(true);
+ S.marcas=[];suspeitos();S.tab='todo';save();render(true);
 }
 $('ficheiro').addEventListener('change',function(e){
  var f=e.target.files[0];if(!f)return;$('erro').textContent='';
@@ -182,7 +184,32 @@ function numPorta(t){
  return m?m[1]:'';
 }
 function temNumero(t){return /\b\d{1,4}[A-Za-z]?\b/.test((t||'').replace(/\d{4}\s*-?\s*\d{3}/g,''));}
-function qual(s){return s.q||(s.ap?'cp':'ok');}
+function qual(s){return (s.sm||s.sv)?'sus':(s.q||(s.ap?'cp':'ok'));}
+function suspeitos(){
+ S.stops.forEach(function(s){s.sm='';if(s.lat!=null&&(s.lat<36.9||s.lat>42.2||s.lng<-9.6||s.lng>-6.1))s.sm='fora de Portugal continental';});
+ var g={};
+ S.stops.forEach(function(s){if(s.lat==null||s.sm)return;var k=(s.cp||'').slice(0,4);if(k)(g[k]=g[k]||[]).push(s);});
+ function md(a){a=a.slice().sort(function(x,y){return x-y;});return a[Math.floor(a.length/2)];}
+ Object.keys(g).forEach(function(k){
+  var L=g[k];if(L.length<4)return;
+  var c={lat:md(L.map(function(s){return s.lat;})),lng:md(L.map(function(s){return s.lng;}))};
+  var ds=L.map(function(s){return hav(c,s);}),m=md(ds);
+  L.forEach(function(s,i){if(ds[i]>6&&ds[i]>3*Math.max(m,0.5))s.sm='longe dos outros do código postal '+k+' ('+Math.round(ds[i])+' km)';});
+ });
+}
+async function verificar(){
+ if(busy)return;busy=true;CFG=false;sheet();
+ var l=S.stops.filter(function(s){return s.lat!=null&&s.ex&&!s.ver&&s.end;}),bad=0,resp=0;
+ for(var k=0;k<l.length;k++){
+  var s=l[k];MSG='A verificar moradas '+(k+1)+' de '+l.length+'…';showMsg();
+  var c=await geo(s.end+', '+s.cp+', Portugal');await sleep(1100);s.ver=1;
+  if(c){resp++;if(c.hn||c.rua){var d=Math.round(hav(s,c)*1000);if(d>300){s.sv='o endereço fica a '+d+' m daqui no mapa';bad++;}}}
+  if(k%5===4){save();drawMap(false);}
+ }
+ busy=false;save();render(false);
+ MSG=!l.length?'Nada para verificar.':(!resp?'Sem ligação ao servidor de moradas: não deu para verificar.':'Verificação concluída: '+bad+' moradas para confirmar (rosa).');showMsg();
+ setTimeout(function(){MSG='';showMsg();},8000);
+}
 async function localizar(){
  if(busy)return;busy=true;
  var falta=S.stops.filter(function(s){return s.lat==null;});
@@ -194,13 +221,14 @@ async function localizar(){
   if(c){s.lat=c.lat;s.lng=c.lng;}
   save();drawMap(k===falta.length-1);
  }
- busy=false;MSG='';render(true);
+ busy=false;MSG='';suspeitos();save();render(true);
 }
 async function startPt(){
  var k=S.partida.trim();if(!k)return null;
  if(S.pk===k&&S.pc)return S.pc;
  var c=await geoPartida(k);if(c){S.pc=c;S.pk=k;save();}return c;
 }
+function navUrl(s){return (S.nav||'maps')==='waze'?wazeUrl(s):mapsUrl(s);}
 function FIM(){return S.fimV?(S.pc?{lat:S.pc.lat,lng:S.pc.lng,nome:'Volta ao ponto de partida'}:null):(S.fimC||null);}
 function caminho(pool,st,fim){
  pool=pool.slice();var p=[{lat:st.lat,lng:st.lng}];
@@ -261,7 +289,7 @@ function initMap(){
  (B[S.base2]||esri).addTo(map);L.control.layers(B).addTo(map);map.on('baselayerchange',function(e){S.base2=e.name;save();});
  map.on('zoomend',function(){drawMap(false);});
  layer=L.layerGroup().addTo(map);nl=L.layerGroup().addTo(map);zl=L.layerGroup().addTo(map);initDraw();map.on('move',updAdj);map.on('moveend',function(){ruas();ruaCentro();});map.on('dragstart',function(){SEG=false;});
- map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;s.q='ok';FIX=-1;save();render(false);}});
+ map.on('click',function(e){if(FIX>=0){var s=S.stops[FIX];s.lat=e.latlng.lat;s.lng=e.latlng.lng;s.ap=false;s.q='ok';s.sm='';s.sv='';FIX=-1;save();render(false);}});
 }
 function drawZones(){
  zl.clearLayers();
@@ -295,7 +323,7 @@ function pedirRota(tp,kk){
  RT=setTimeout(async function(){
   var n=++RN,segs=[],i=0;
   while(i<tp.length-1){var j=Math.min(i+40,tp.length-1);segs.push(tp.slice(i,j+1));i=j;}
-  var out=[],dist=0,dur=0,errs=[];
+  var out=[],dist=0,dur=0,errs=[];rtSecs=null;
   rtTxt='A traçar a rota pelas ruas…';rcShow();
   for(var s=0;s<segs.length;s++){
    var cs=segs[s].map(function(q){return q[1]+','+q[0];}).join(';'),rr=null;
@@ -314,7 +342,7 @@ function pedirRota(tp,kk){
   if(n!==RN)return;
   RG=out;RK=kk;RKF='';
   rtTxt='Rota pelas ruas: '+Math.round(dist/1000)+' km, cerca de '+Math.floor(dur/3600)+'h'+('0'+Math.round(dur%3600/60)).slice(-2);
-  rcShow();drawMap(false);
+  rtSecs=dur;etaShow();rcShow();drawMap(false);
  },1200);
 }
 function drawMap(fit){
@@ -327,7 +355,7 @@ function drawMap(fit){
   var nu=numPorta(s.end),zz=map.getZoom(),tx=(nu?'<b>nº '+esc(nu)+'</b>':'')+(zz>=17&&s.end?(nu?' · ':'')+esc(s.end.length>26?s.end.slice(0,25)+'…':s.end):'');
   if(zz>=16&&tx)m.bindTooltip(tx,{permanent:true,direction:'right',offset:[12,0],className:'tl'});
   m.on('click',function(){SH=i;sheet();});
-  m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;s.q='ok';FIX=-1;save();render(false);});
+  m.on('dragend',function(e){var q=e.target.getLatLng();s.lat=q.lat;s.lng=q.lng;s.ap=false;s.q='ok';s.sm='';s.sv='';FIX=-1;save();render(false);});
  });
  var F=FIM();if(F){tp.push([F.lat,F.lng]);L.marker([F.lat,F.lng],{zIndexOffset:900,interactive:false,icon:L.divIcon({className:'',html:'<div class="pin st">F</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);}
  var kk=tp.map(function(q){return q[0].toFixed(5)+','+q[1].toFixed(5);}).join(';');
@@ -413,9 +441,48 @@ async function guardaPin(){
 
 /* ---------- Menu da paragem, pin no centro e busca ---------- */
 function acha(s){var t=(s.end+' '+s.cp+' '+s.itens.map(function(it){return it.lab+' '+it.enc+' '+it.loja;}).join(' ')).toLowerCase();return t.indexOf(Q)>=0;}
+function marca(){S.marcas=S.marcas||[];S.marcas.push(Date.now());if(S.marcas.length>300)S.marcas=S.marcas.slice(-300);}
+function ritmo(){
+ var m=S.marcas||[],v=[];
+ for(var i=1;i<m.length;i++){var d=(m[i]-m[i-1])/1000;if(d>=10&&d<=2400)v.push(d);}
+ v=v.slice(-6);if(v.length<2)return null;
+ return v.reduce(function(a,b){return a+b;},0)/v.length;
+}
+function kmLinha(){
+ var p=S.pc?{lat:S.pc.lat,lng:S.pc.lng}:null,km=0;
+ S.stops.forEach(function(s){if(s.st!=='todo'||s.lat==null)return;if(p)km+=hav(p,s);p=s;});
+ var F=FIM();if(F&&p)km+=hav(p,F);return km;
+}
+function etaShow(){
+ var el=$('eta');if(!el)return;
+ var n=S.stops.filter(function(s){return s.st==='todo';}).length;
+ if(!n){el.classList.add('hide');return;}
+ var rt=ritmo(),sec=rt?n*rt:(rtSecs!=null?rtSecs:kmLinha()*1.35/35*3600)+n*(S.pad||3)*60;
+ var d=new Date(Date.now()+sec*1000);
+ el.textContent='Última entrega ≈ '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+' · '+n+' por fazer'+(rt?' · '+(Math.round(rt/6)/10)+' min por entrega':'');
+ el.classList.remove('hide');
+}
+function neHtml(){
+ var s=S.stops[NE],h='<div class="ad">Porque não entregou?</div><div class="meta">'+(NE+1)+'. '+esc(s.end||'Sem morada')+'</div>';
+ ['Cliente ausente','Morada incorreta','Loja fechada'].forEach(function(m){h+='<button class="opt" data-a="nemot" data-v="'+m+'">'+m+'</button>';});
+ h+='<button class="opt" data-a="neoutro">Nenhum dos requisitos foi atendido</button>';
+ if(NEO)h+='<input type="text" id="nenota" placeholder="Escreva o que aconteceu" style="margin:8px 0"><button class="btn p" style="width:100%" data-a="neok">Confirmar</button>';
+ h+='<button class="opt" data-a="necanc" style="color:var(--mut)">Cancelar</button>';
+ $('shin').innerHTML=h;$('sheet').classList.remove('hide');
+}
+function neFim(mot,nota){var s=S.stops[NE];s.st='fail';s.mot=mot;s.nota=nota||'';NE=-1;NEO=false;marca();save();render(false);}
+function cfgHtml(){
+ var nv=S.nav||'maps',pd=S.pad||3,h='<div class="ad">Definições</div>';
+ h+='<div class="meta" style="margin-top:10px">Navegar sempre com</div><div class="tabs">'+[['maps','Google Maps'],['waze','Waze']].map(function(o){return '<button data-a="cfgnav" data-v="'+o[0]+'" class="'+(nv===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>';
+ h+='<div class="meta" style="margin-top:10px">Tempo por entrega até aprender o seu ritmo</div><div class="tabs">'+[2,3,5].map(function(m){return '<button data-a="cfgpad" data-v="'+m+'" class="'+(pd===m?'on':'')+'">'+m+' min</button>';}).join('')+'</div>';
+ h+='<button class="opt" data-a="cfgver">Verificar moradas com o mapa (demora)</button><button class="opt" data-a="fechar" style="color:var(--mut)">Fechar</button>';
+ $('shin').innerHTML=h;$('sheet').classList.remove('hide');
+}
 function sheet(){
  var el=$('sheet');
  if(PK){pickHtml();return;}
+ if(CFG){cfgHtml();return;}
+ if(NE>=0&&S.stops[NE]){neHtml();return;}
  if(SH<0||!S.stops[SH]){el.classList.add('hide');return;}
  var s=S.stops[SH],i=SH,labs=s.itens.map(function(it){return it.lab;}).filter(Boolean),pn=s.pin||'auto';
  $('shin').innerHTML='<div class="ad">'+(i+1)+'. '+esc(s.end||'Sem morada')+'</div><div class="meta">'+esc(s.cp)+(labs.length?' · caixa'+(labs.length>1?'s':'')+' '+esc(labs.join(', ')):'')+'</div>'+
@@ -442,7 +509,7 @@ function fimAdj(){
  if(!DRAW)$('map').classList.remove('zmode');map.invalidateSize();drawMap(false);
 }
 function guardaAdj(){
- var s=S.stops[ADJ],c=map.getCenter();s.lat=c.lat;s.lng=c.lng;s.ap=false;s.q='ok';
+ var s=S.stops[ADJ],c=map.getCenter();s.lat=c.lat;s.lng=c.lng;s.ap=false;s.q='ok';s.sm='';s.sv='';
  fimAdj();save();MSG='Posição guardada. Toque em Ordenar a rota para recalcular.';render(false);
  setTimeout(function(){MSG='';showMsg();},4000);
 }
@@ -600,8 +667,8 @@ function renderBar(){
  bar.classList.remove('hide');var n=todo[0];
  $('bt').textContent='Próxima paragem · '+(S.stops.indexOf(n)+1)+' de '+S.stops.length+(function(){var lb=n.itens.map(function(it){return it.lab;}).filter(Boolean);return lb.length?' · caixa'+(lb.length>1?'s':'')+' '+lb.join(', '):'';})();
  $('ba').textContent=(n.end||'Sem morada')+' '+n.cp;
- $('bb').innerHTML='<a class="btn p" target="_blank" rel="noopener" href="'+wazeUrl(n)+'">Waze</a><a class="btn" target="_blank" rel="noopener" href="'+mapsUrl(n)+'">Maps</a>'+
-  (todo.length>1?'<a class="btn" target="_blank" rel="noopener" href="'+multiUrl(todo)+'">Próximas '+Math.min(9,todo.length)+'</a>':'');
+ $('bb').innerHTML='<a class="btn p" target="_blank" rel="noopener" href="'+navUrl(n)+'">Navegar · '+((S.nav||'maps')==='waze'?'Waze':'Maps')+'</a>'+
+  ((S.nav||'maps')!=='waze'&&todo.length>1?'<a class="btn" target="_blank" rel="noopener" href="'+multiUrl(todo)+'">Próximas '+Math.min(9,todo.length)+'</a>':'');
 }
 function render(fit){
  var has=S.stops.length>0;
@@ -621,14 +688,14 @@ function render(fit){
   var tags=nomes.map(function(nm){return '<span class="tag" style="background:'+cor(nm)+'">'+esc(nm)+(cnt[nm]>1?' ×'+cnt[nm]:'')+'</span>';}).join('');
   var labs=s.itens.map(function(it){return it.lab;}).filter(Boolean);
   var loc=(s.lat==null?' · sem localização':(qual(s)==='rua'?' · só a rua, sem o número':(qual(s)==='cp'?' · só o código postal':'')))+(s.pin==='ini'?' · no início':(s.pin==='fim'?' · no fim':''));
-  var acts='<a class="btn s" target="_blank" rel="noopener" href="'+mapsUrl(s)+'">Maps</a><a class="btn s" target="_blank" rel="noopener" href="'+wazeUrl(s)+'">Waze</a>';
+  var acts='<a class="btn s" target="_blank" rel="noopener" href="'+navUrl(s)+'">Navegar</a>';
   if(s.st==='todo')acts+='<button class="btn s p" data-a="done" data-i="'+i+'">Entregue</button><button class="btn s" data-a="fail" data-i="'+i+'">Não entregue</button><button class="btn s" data-a="menu" data-i="'+i+'">Opções</button><button class="btn s" data-a="up" data-i="'+i+'">↑</button><button class="btn s" data-a="down" data-i="'+i+'">↓</button>';
   else acts+='<button class="btn s" data-a="redo" data-i="'+i+'">Repor</button>';
-  html+='<div class="card '+s.st+(s.st==='todo'&&first?' next':'')+(s.st==='todo'?' q'+qual(s):'')+'" id="c'+i+'"><div class="top"><button class="n" data-a="ver" data-i="'+i+'">'+(i+1)+'</button><div><div class="ad">'+esc(s.end||'Sem morada')+'</div><div class="meta">'+esc(s.cp)+' · '+s.itens.length+(s.itens.length>1?' caixas':' caixa')+loc+'</div><div class="meta">'+tags+'</div>'+(labs.length?'<div class="lab">Caixa'+(labs.length>1?'s':'')+' nº '+esc(labs.join(', '))+'</div>':'')+'</div></div><div class="acts">'+acts+'</div></div>';
+  html+='<div class="card '+s.st+(s.st==='todo'&&first?' next':'')+(s.st==='todo'?' q'+qual(s):'')+'" id="c'+i+'"><div class="top"><button class="n" data-a="ver" data-i="'+i+'">'+(i+1)+'</button><div><div class="ad">'+esc(s.end||'Sem morada')+'</div><div class="meta">'+esc(s.cp)+' · '+s.itens.length+(s.itens.length>1?' caixas':' caixa')+loc+(s.sm||s.sv?' · <b>confira: '+esc(s.sm||s.sv)+'</b>':'')+'</div><div class="meta">'+tags+'</div>'+(labs.length?'<div class="lab">Caixa'+(labs.length>1?'s':'')+' nº '+esc(labs.join(', '))+'</div>':'')+(s.mot?'<div class="meta"><b>Motivo:</b> '+esc(s.mot)+(s.nota?' — '+esc(s.nota):'')+'</div>':'')+'</div></div><div class="acts">'+acts+'</div></div>';
   if(s.st==='todo')first=false;
  });
  $('lista').innerHTML=html||'<div class="empty">Nada aqui por agora.</div>';
- renderBar();drawMap(fit);sheet();ruas();ruaCentro();
+ renderBar();drawMap(fit);sheet();ruas();ruaCentro();etaShow();
 }
 
 document.addEventListener('click',async function(e){
@@ -636,12 +703,21 @@ document.addEventListener('click',async function(e){
  if(t){S.tab=t.getAttribute('data-t');save();render(false);return;}
  var b=e.target.closest('[data-a]');if(!b)return;
  var a=b.getAttribute('data-a'),i=parseInt(b.getAttribute('data-i'),10),re=false;
- if(a==='done'||a==='fail'){S.stops[i].st=a;}
- else if(a==='redo'){S.stops[i].st='todo';SH=-1;}
+ if(a==='done'){S.stops[i].st='done';marca();}
+ else if(a==='fail'){NE=i;NEO=false;sheet();return;}
+ else if(a==='nemot'){neFim(b.getAttribute('data-v'),'');return;}
+ else if(a==='neoutro'){NEO=true;sheet();setTimeout(function(){var e=$('nenota');if(e)e.focus();},60);return;}
+ else if(a==='neok'){var tx=($('nenota').value||'').trim();if(!tx){$('nenota').focus();return;}neFim('Nenhum dos requisitos foi atendido',tx);return;}
+ else if(a==='necanc'){NE=-1;NEO=false;sheet();return;}
+ else if(a==='cfg'){CFG=true;sheet();return;}
+ else if(a==='cfgnav'){S.nav=b.getAttribute('data-v');save();sheet();render(false);return;}
+ else if(a==='cfgpad'){S.pad=+b.getAttribute('data-v');save();sheet();etaShow();return;}
+ else if(a==='cfgver'){verificar();return;}
+ else if(a==='redo'){S.stops[i].st='todo';S.stops[i].mot='';S.stops[i].nota='';SH=-1;}
  else if(a==='edit'){ED=i;SH=-1;S.tab=S.stops[i].st;}
  else if(a==='canc'){ED=-1;}
  else if(a==='menu'){SH=i;sheet();return;}
- else if(a==='fechar'){SH=-1;PK=null;sheet();return;}
+ else if(a==='fechar'){SH=-1;PK=null;CFG=false;NE=-1;NEO=false;sheet();return;}
  else if(a==='pin'){S.stops[i].pin=b.getAttribute('data-v');}
  else if(a==='out'){S.stops[i].st='out';SH=-1;}
  else if(a==='adj'){SH=-1;sheet();iniAdj(i);return;}
@@ -681,13 +757,14 @@ document.addEventListener('click',async function(e){
  else if(a==='loc'){await localizar();return;}
  else if(a==='nova'){
   if(!nova){nova=true;b.textContent='Apagar tudo?';clearTimeout(novaT);novaT=setTimeout(function(){nova=false;b.textContent='Nova rota';},3000);return;}
-  nova=false;S.stops=[];FIX=-1;ED=-1;b.textContent='Nova rota';
+  nova=false;S.stops=[];S.marcas=[];FIX=-1;ED=-1;b.textContent='Nova rota';
  }
  save();render(false);if(re)localizar();
  if(a==='edit'||a==='add'){var cc=$('c'+ED);if(cc)cc.scrollIntoView({behavior:'smooth',block:'center'});}
 });
 $('busca').addEventListener('input',function(e){Q=e.target.value.trim().toLowerCase();render(false);});
 $('adjq').addEventListener('keydown',function(e){if(e.key==='Enter')buscaAdj();});
+setInterval(etaShow,60000);
 load();render(true);
 </script>
 </body>
