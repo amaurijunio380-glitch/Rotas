@@ -410,9 +410,8 @@ function pkLink(){
 function pkPin(){pkSync();PKS=!!PK.sv;var t=PK.t;PK=null;SH=-1;sheet();iniPin(t);}
 function pkOk(){pkSync();if(!PK.res){PK.msg='Procure um local primeiro.';sheet();return;}PKS=!!PK.sv;aplica(PK.t,PK.res);}
 function pkGps(){
- if(!navigator.geolocation){PK.msg='Este aparelho não permite localização.';sheet();return;}
- navigator.geolocation.getCurrentPosition(function(p){aplica('ini',{lat:p.coords.latitude,lng:p.coords.longitude,nome:'A minha localização atual'});},
-  function(){if(PK){PK.msg='Não consegui a localização. Permita a localização para o Safari.';sheet();}},{enableHighAccuracy:true,timeout:15000});
+ pegaPos(function(p){aplica('ini',{lat:p.coords.latitude,lng:p.coords.longitude,nome:'A minha localização atual'});},
+  function(e){if(PK){PK.msg=posErr(e);sheet();}});
 }
 function aplica(t,c){
  var sv=PKS;PKS=false;
@@ -591,20 +590,37 @@ function ruaCentro(){
   rcK=k;rcTxt=nm?'Rua aqui: '+nm:'';rcShow();
  },1000);
 }
+function posErr(e){
+ var c=e&&e.code,d=e&&e.message?' ('+e.message+')':'';
+ if(c===1)return 'O Safari está a recusar a localização para este site. Toque em aA (na barra de endereço) > Definições do site > Localização > Permitir. Confira também Definições > Privacidade e segurança > Serviços de localização > Safari Websites.';
+ if(c===2)return 'O iPhone não conseguiu determinar a posição'+d+'. Confira se os Serviços de localização estão ligados e tente ao ar livre.';
+ if(c===3)return 'Demorou demais a encontrar a posição. Tente de novo, de preferência ao ar livre.';
+ return 'Este aparelho não permite localização neste site.';
+}
+function pegaPos(ok,erro){
+ if(!navigator.geolocation){erro({code:0});return;}
+ navigator.geolocation.getCurrentPosition(ok,function(e){
+  if(e&&(e.code===2||e.code===3))navigator.geolocation.getCurrentPosition(ok,erro,{enableHighAccuracy:false,timeout:15000,maximumAge:60000});
+  else erro(e);
+ },{enableHighAccuracy:true,timeout:10000,maximumAge:5000});
+}
+function meAt(p){
+ var ll=[p.coords.latitude,p.coords.longitude];
+ if(!me){
+  acc=L.circle(ll,{radius:p.coords.accuracy,color:'#2563eb',weight:1,fillOpacity:.1}).addTo(map);
+  me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1}).addTo(map);
+  map.setView(ll,17);
+ }else{me.setLatLng(ll);acc.setLatLng(ll);acc.setRadius(p.coords.accuracy);if(SEG)map.panTo(ll);}
+}
 function gps(){
- function av(m){MSG=m;showMsg();setTimeout(function(){MSG='';showMsg();},7000);}
- if(!navigator.geolocation){av('Este aparelho não permite localização.');return;}
+ function av(m){MSG=m;showMsg();setTimeout(function(){MSG='';showMsg();},12000);}
  SEG=true;
  if(me){map.setView(me.getLatLng(),Math.max(map.getZoom(),17));return;}
  av('A procurar a sua localização…');
- wid=navigator.geolocation.watchPosition(function(p){
-  var ll=[p.coords.latitude,p.coords.longitude];
-  if(!me){
-   acc=L.circle(ll,{radius:p.coords.accuracy,color:'#2563eb',weight:1,fillOpacity:.1}).addTo(map);
-   me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1}).addTo(map);
-   map.setView(ll,17);
-  }else{me.setLatLng(ll);acc.setLatLng(ll);acc.setRadius(p.coords.accuracy);if(SEG)map.panTo(ll);}
- },function(){av('Não consegui a localização. No iPhone, permita a localização para o Safari nas definições.');},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ pegaPos(function(p){
+  MSG='';showMsg();meAt(p);
+  if(wid===null&&navigator.geolocation)wid=navigator.geolocation.watchPosition(meAt,function(){},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+ },function(e){av(posErr(e));});
 }
 
 /* ---------- Ponto de partida ---------- */
