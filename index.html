@@ -74,24 +74,22 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 <header><h1>Rotas de entrega</h1><div class="sub" id="resumo">Importe o Excel do dia</div><button class="btn s" data-a="cfg" style="position:absolute;right:14px;top:12px">Definições</button></header>
 <main>
  <section id="setup">
-  <label class="l" for="partida">Ponto de partida</label>
-  <input type="text" id="partida" placeholder="Cadaval, Portugal">
+  <input type="hidden" id="partida">
+  <div class="card" style="margin-top:0"><div class="ad">Onde começa e onde acaba?</div>
+   <div class="row" style="align-items:center;margin:6px 0 2px"><div class="meta" style="flex:1" id="tI"></div><button class="btn s" style="flex:0 0 auto" data-a="mudar" data-v="ini">Mudar</button></div>
+   <div class="row" style="align-items:center;margin:2px 0"><div class="meta" style="flex:1" id="tF"></div><button class="btn s" style="flex:0 0 auto" data-a="mudar" data-v="fim">Mudar</button></div></div>
   <label class="drop" for="ficheiro">Escolher ficheiro Excel<small>Colunas: encomenda, morada, código postal, loja</small></label>
   <input type="file" id="ficheiro" accept=".xlsx,.xls,.csv">
   <div class="err" id="erro"></div>
  </section>
  <section id="rota" class="hide">
   <input type="hidden" id="partida2">
-  <div class="card" style="margin-top:0"><div class="ad">Onde começa e onde acaba?</div>
-   <div class="row" style="align-items:center;margin:6px 0 2px"><div class="meta" style="flex:1" id="tI"></div><button class="btn s" style="flex:0 0 auto" data-a="mudar" data-v="ini">Mudar</button></div>
-   <div class="row" style="align-items:center;margin:2px 0"><div class="meta" style="flex:1" id="tF"></div><button class="btn s" style="flex:0 0 auto" data-a="mudar" data-v="fim">Mudar</button></div></div>
   <div class="row">
    <button class="btn p s" data-a="ord">Ordenar a rota</button>
    <button class="btn s" data-a="loc">Localizar moradas</button>
    <button class="btn s" data-a="zdraw">Desenhar zonas</button>
    <button class="btn s" data-a="gps">Minha localização</button>
    <button class="btn s" data-a="add">Adicionar</button>
-   <button class="btn s" data-a="nova" id="bnova">Nova rota</button>
   </div>
   <div class="msg hide" id="msg"></div>
   <div class="row hide" id="zrow">
@@ -385,7 +383,7 @@ function pickHtml(){
  h+='<button class="opt" data-a="pkoutro">Outro local…</button>';
  if(PK.outro){
   h+='<div class="row"><input type="text" id="pkcp" placeholder="0000-000" value="'+esc(PK.cp||'')+'" style="flex:1;min-width:0"><input type="text" id="pkmor" placeholder="Morada (opcional)" value="'+esc(PK.mor||'')+'" style="flex:2;min-width:0"></div>'+
-  '<div class="row"><button class="btn s" data-a="pkbusca">Procurar</button><button class="btn s" data-a="pkpin">Largar pin no mapa</button></div>'+
+  '<div class="row"><button class="btn s" data-a="pkbusca">Procurar</button>'+(map?'<button class="btn s" data-a="pkpin">Largar pin no mapa</button>':'')+'</div>'+
   '<div class="row"><input type="text" id="pklink" placeholder="ou cole um link do Google Maps" value="'+esc(PK.link||'')+'" style="flex:2;min-width:0"><button class="btn s" data-a="pklink">Abrir link</button></div>'+
   '<div class="meta">'+esc(PK.msg||'')+'</div>'+
   '<label class="meta" style="display:block;margin:8px 0"><input type="checkbox" id="pksave"'+(PK.sv?' checked':'')+'> Guardar este local</label>'+
@@ -401,7 +399,7 @@ async function pkBusca(){
  PK.msg='A procurar…';sheet();
  var c=await geoPartida(q);
  if(!PK)return;
- if(c){PK.res=c;PK.msg='Encontrado: '+(c.nome||q).slice(0,90)+(c.aprox?' (aproximado)':'');map.setView([c.lat,c.lng],16);}
+ if(c){PK.res=c;PK.msg='Encontrado: '+(c.nome||q).slice(0,90)+(c.aprox?' (aproximado)':'');if(map)map.setView([c.lat,c.lng],16);}
  else{PK.res=null;PK.msg='Não encontrei. Tente outro código postal ou largue o pin no mapa.';}
  sheet();
 }
@@ -412,7 +410,7 @@ function parseGM(t){
 }
 function pkLink(){
  pkSync();var c=parseGM(PK.link);
- if(c){c.nome='Local do link do Google Maps';PK.res=c;PK.msg='Local do link encontrado.';map.setView([c.lat,c.lng],16);}
+ if(c){c.nome='Local do link do Google Maps';PK.res=c;PK.msg='Local do link encontrado.';if(map)map.setView([c.lat,c.lng],16);}
  else{PK.res=null;PK.msg='Não consegui ler esse link. Use o link completo (com @coordenadas). Links curtos, tipo maps.app.goo.gl, não dá para abrir aqui.';}
  sheet();
 }
@@ -427,7 +425,7 @@ function aplica(t,c){
  if(sv){S.locais=S.locais||[];S.locais.push({nome:(c.nome||'Local').split(',').slice(0,2).join(',').slice(0,40),lat:c.lat,lng:c.lng});}
  if(t==='ini'){S.pc={lat:c.lat,lng:c.lng,nome:c.nome};S.partida=(c.nome==='A minha localização atual'?'A minha localização':(c.nome||'Local escolhido')).slice(0,80).trim();S.pk=S.partida;}
  else{S.fimC={lat:c.lat,lng:c.lng,nome:c.nome};S.fimV=false;}
- PK=null;SH=-1;save();render(false);map.setView([c.lat,c.lng],15);
+ PK=null;SH=-1;save();render(false);if(map)map.setView([c.lat,c.lng],15);
  MSG=(t==='ini'?'Partida':'Chegada')+' atualizada. Toque em Ordenar a rota para recalcular.';showMsg();setTimeout(function(){MSG='';showMsg();},6000);
 }
 function iniPin(t){
@@ -436,7 +434,7 @@ function iniPin(t){
  $('adjt').textContent=t==='ini'?'Onde começa a rota: largar o pin':'Onde acaba a rota: largar o pin';
  $('adjq').value='';$('adjd').textContent='';$('adj').classList.remove('hide');$('cpin').classList.remove('hide');$('cpin').textContent=t==='ini'?'P':'F';
  $('map').classList.add('zmode');map.invalidateSize();
- if(c)map.setView([c.lat,c.lng],16);
+ if(c)if(map)map.setView([c.lat,c.lng],16);
  window.scrollTo({top:0,behavior:'smooth'});
 }
 function fimPin(){PINT='';$('adj').classList.add('hide');$('cpin').classList.add('hide');if(!DRAW)$('map').classList.remove('zmode');map.invalidateSize();}
@@ -547,6 +545,8 @@ function cfgHtml(){
  h+='<div class="meta" style="margin-top:10px">Navegar sempre com</div><div class="tabs">'+[['maps','Google Maps'],['waze','Waze']].map(function(o){return '<button data-a="cfgnav" data-v="'+o[0]+'" class="'+(nv===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>';
  h+='<div class="meta" style="margin-top:10px">Tempo por entrega até aprender o seu ritmo</div><div class="tabs">'+[2,3,5].map(function(m){return '<button data-a="cfgpad" data-v="'+m+'" class="'+(pd===m?'on':'')+'">'+m+' min</button>';}).join('')+'</div>';
  h+='<div class="meta" style="margin-top:10px">Conferir a minha posição ao marcar Entregue</div><div class="tabs">'+[['1','Ligado'],['0','Desligado']].map(function(o){return '<button data-a="cfgchk" data-v="'+o[0]+'" class="'+((S.chk===0?'0':'1')===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>';
+ h+='<div class="meta" style="margin-top:10px">'+esc(txtI())+'</div><button class="opt" data-a="mudar" data-v="ini">Mudar onde começa</button><div class="meta">'+esc(txtF())+'</div><button class="opt" data-a="mudar" data-v="fim">Mudar onde acaba</button>';
+ if(S.stops.length)h+='<div class="meta" style="margin-top:10px">Apaga a rota atual para importar outro Excel.</div><button class="opt" data-a="nova" style="color:var(--bad)">Nova rota</button>';
  h+='<button class="opt" data-a="cfgver">Verificar moradas com o mapa (demora)</button><button class="opt" data-a="fechar" style="color:var(--mut)">Fechar</button>';
  $('shin').innerHTML=h;$('sheet').classList.remove('hide');
 }
@@ -710,11 +710,11 @@ async function geoPartida(t){
  }
  return null;
 }
+function txtI(){return 'Começa: '+(S.pc&&S.pk===S.partida.trim()?(S.pc.nome||S.partida):(S.partida.trim()||'na primeira parada')).slice(0,70);}
+function txtF(){var F=FIM();return 'Acaba: '+(F?(F.nome||'local escolhido'):'na última parada').slice(0,70);}
 function pinfo(){
  var a=$('tI'),f=$('tF');if(!a||!f)return;
- var F=FIM();
- a.textContent='Começa: '+(S.pc&&S.pk===S.partida.trim()?(S.pc.nome||S.partida):(S.partida.trim()||'na primeira parada')).slice(0,70);
- f.textContent='Acaba: '+(F?(F.nome||'local escolhido'):'na última parada').slice(0,70);
+ a.textContent=txtI();f.textContent=txtF();
 }
 async function defPartida(){
  var t=S.partida.trim();
@@ -766,7 +766,7 @@ function render(fit){
  var has=S.stops.length>0;
  $('setup').classList.toggle('hide',has);$('rota').classList.toggle('hide',!has);
  $('partida').value=S.partida;$('partida2').value=S.partida;showMsg();pinfo();
- if(!has){$('resumo').textContent='Importe o Excel do dia';$('bar').classList.add('hide');return;}
+ if(!has){$('resumo').textContent='Importe o Excel do dia';$('bar').classList.add('hide');sheet();return;}
  if(!map)initMap();map.invalidateSize();
  var c={todo:0,done:0,fail:0,out:0,caixas:0};S.stops.forEach(function(s){c[s.st]++;c.caixas+=s.itens.length;});
  $('resumo').textContent=S.stops.length+' moradas · '+c.caixas+' caixas · '+c.done+' feitas';
@@ -837,7 +837,7 @@ document.addEventListener('click',async function(e){
  else if(a==='zclear'){ZONES=[];drawZones();showMsg();return;}
  else if(a==='zcancel'){setDraw(false);return;}
  else if(a==='zapply'){if(!ZONES.length){MSG='Desenhe pelo menos uma zona no mapa.';showMsg();setTimeout(function(){MSG='';showMsg();},2500);return;}await ordenarZonas();return;}
- else if(a==='mudar'){PK={t:b.getAttribute('data-v'),outro:false};SH=-1;sheet();return;}
+ else if(a==='mudar'){PK={t:b.getAttribute('data-v'),outro:false};SH=-1;CFG=false;sheet();return;}
  else if(a==='pkoutro'){pkSync();PK.outro=true;sheet();return;}
  else if(a==='pkvolta'){S.fimV=true;S.fimC=null;PK=null;}
  else if(a==='pksem'){S.fimV=false;S.fimC=null;PK=null;}
@@ -855,7 +855,7 @@ document.addEventListener('click',async function(e){
  else if(a==='loc'){await localizar();return;}
  else if(a==='nova'){
   if(!nova){nova=true;b.textContent='Apagar tudo?';clearTimeout(novaT);novaT=setTimeout(function(){nova=false;b.textContent='Nova rota';},3000);return;}
-  nova=false;S.stops=[];S.marcas=[];FIX=-1;ED=-1;b.textContent='Nova rota';
+  nova=false;S.stops=[];S.marcas=[];FIX=-1;ED=-1;b.textContent='Nova rota';CFG=false;SH=-1;
  }
  save();render(false);if(re)localizar();
  if(a==='edit'||a==='add'){var cc=$('c'+ED);if(cc)cc.scrollIntoView({behavior:'smooth',block:'center'});}
