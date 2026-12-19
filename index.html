@@ -50,6 +50,8 @@ input[type=text]{width:100%;font:inherit;padding:11px;border-radius:10px;border:
 .pin.out{background:#6a6a75}.card.out .n{background:#6a6a75}
 .tabs button{font-size:13px}
 .tl b{font-size:13px}
+.btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+#bb .btn{padding:12px 4px;font-size:15px}
 .pin.qsus{background:#db2777}
 .pin.al{box-shadow:0 0 0 4px #db2777,0 1px 6px #0008}.card.al{border:2px solid #db2777}.card.qsus .n{background:#db2777}
 #eta{position:absolute;right:60px;top:8px;z-index:3;background:#111d;color:#fff;border-radius:8px;padding:4px 9px;font:600 12px -apple-system,Arial,sans-serif;pointer-events:none;max-width:62%;text-align:right}
@@ -759,8 +761,8 @@ function renderBar(){
  bar.classList.remove('hide');var n=todo[0];
  $('bt').textContent='Próxima paragem · '+(S.stops.indexOf(n)+1)+' de '+S.stops.length+(function(){var lb=n.itens.map(function(it){return it.lab;}).filter(Boolean);return lb.length?' · caixa'+(lb.length>1?'s':'')+' '+lb.join(', '):'';})();
  $('ba').textContent=(n.end||'Sem morada')+' '+n.cp;
- $('bb').innerHTML='<a class="btn p" target="_blank" rel="noopener" href="'+navUrl(n)+'">Navegar · '+((S.nav||'maps')==='waze'?'Waze':'Maps')+'</a>'+
-  ((S.nav||'maps')!=='waze'&&todo.length>1?'<a class="btn" target="_blank" rel="noopener" href="'+multiUrl(todo)+'">Próximas '+Math.min(9,todo.length)+'</a>':'');
+ var ix=S.stops.indexOf(n);
+ $('bb').innerHTML='<a class="btn p" target="_blank" rel="noopener" href="'+navUrl(n)+'">Navegar · '+((S.nav||'maps')==='waze'?'Waze':'Maps')+'</a><button class="btn ok" data-a="done" data-i="'+ix+'">Entregue</button><button class="btn" data-a="fail" data-i="'+ix+'">Não entregue</button>';
 }
 function render(fit){
  var has=S.stops.length>0;
@@ -780,9 +782,9 @@ function render(fit){
   var tags=nomes.map(function(nm){return '<span class="tag" style="background:'+cor(nm)+'">'+esc(nm)+(cnt[nm]>1?' ×'+cnt[nm]:'')+'</span>';}).join('');
   var labs=s.itens.map(function(it){return it.lab;}).filter(Boolean);
   var loc=(s.lat==null?' · sem localização':(qual(s)==='rua'?' · só a rua, sem o número':(qual(s)==='cp'?' · só o código postal':'')))+(s.pin==='ini'?' · no início':(s.pin==='fim'?' · no fim':''));
-  var acts='<a class="btn s" target="_blank" rel="noopener" href="'+navUrl(s)+'">Navegar</a>';
+  var acts='';
   if(s.al||s.sm||s.sv)acts+='<button class="btn s p" data-a="adj" data-i="'+i+'">Corrigir ponto</button>';
-  if(s.st==='todo')acts+='<button class="btn s p" data-a="done" data-i="'+i+'">Entregue</button><button class="btn s" data-a="fail" data-i="'+i+'">Não entregue</button><button class="btn s" data-a="menu" data-i="'+i+'">Opções</button><button class="btn s" data-a="up" data-i="'+i+'">↑</button><button class="btn s" data-a="down" data-i="'+i+'">↓</button>';
+  if(s.st==='todo')acts+='<button class="btn s p" data-a="done" data-i="'+i+'">Entregue</button><button class="btn s" data-a="fail" data-i="'+i+'">Não entregue</button><button class="btn s" data-a="menu" data-i="'+i+'">Opções</button>';
   else acts+='<button class="btn s" data-a="redo" data-i="'+i+'">Repor</button><button class="btn s" data-a="menu" data-i="'+i+'">Opções</button>';
   html+='<div class="card '+s.st+(s.st==='todo'&&first?' next':'')+(s.st==='todo'?' q'+qual(s):'')+((s.al||s.sm||s.sv)?' al':'')+'" id="c'+i+'"><div class="top"><button class="n" data-a="ver" data-i="'+i+'">'+(i+1)+'</button><div><div class="ad">'+esc(s.end||'Sem morada')+'</div><div class="meta">'+esc(s.cp)+' · '+s.itens.length+(s.itens.length>1?' caixas':' caixa')+loc+(s.sm||s.sv?' · <b>confira: '+esc(s.sm||s.sv)+'</b>':'')+(s.al&&s.dist?' · <b>confira: entregue a '+s.dist+' m do ponto</b>':'')+'</div><div class="meta">'+tags+'</div>'+(labs.length?'<div class="lab">Caixa'+(labs.length>1?'s':'')+' nº '+esc(labs.join(', '))+'</div>':'')+(s.mot?'<div class="meta"><b>Motivo:</b> '+esc(s.mot)+(s.nota?' — '+esc(s.nota):'')+'</div>':'')+'</div></div><div class="acts">'+acts+'</div></div>';
   if(s.st==='todo')first=false;
